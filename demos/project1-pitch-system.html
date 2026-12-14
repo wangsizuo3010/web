@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>多模态 3D 展品本体空间交互底座 · 售前讲标与全链路复现系统</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @keyframes soundWave {
+      0%, 100% { transform: scaleY(0.35); }
+      50% { transform: scaleY(1.15); }
+    }
+    @keyframes orbBreathe {
+      0%, 100% { transform: scale(0.95); opacity: 0.85; }
+      50% { transform: scale(1.08); opacity: 1; }
+    }
+    .wave-bar { animation: soundWave 0.55s ease-in-out infinite; transform-origin: center; }
+    .wave-bar:nth-child(2) { animation-delay: 0.12s; }
+    .wave-bar:nth-child(3) { animation-delay: 0.24s; }
+    .wave-bar:nth-child(4) { animation-delay: 0.16s; }
+    .orb-anim { animation: orbBreathe 2.4s ease-in-out infinite; }
+    canvas { touch-action: none; }
+  </style>
+  <style>
+    :root {
+      --background: #f8fafc; --content: #f1f5f9; --card: #ffffff;
+      --border: #e2e8f0; --foreground: #0f172a; --muted-foreground: #475569;
+      --primary: #1d4ed8; --primary-foreground: #ffffff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0b0f19; --content: #161d2d; --card: #111827;
+        --border: #1f2937; --foreground: #f8fafc; --muted-foreground: #94a3b8;
+        --primary: #38bdf8; --primary-foreground: #0f172a;
+      }
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 md:p-6 select-none">
+  <div class="max-w-7xl mx-auto space-y-4">
+
+    <!-- 顶部总控栏：跨场景切换 + 屏幕尺度自适应 + 四大模块导航 -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 shadow-sm flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+      <div class="space-y-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">讲标实战 & 全栈复现</span>
+          <h1 class="text-base md:text-lg font-bold">多模态 3D 展品本体空间交互底座 & AIGC 商业交付方案</h1>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)]">
+          核心理念：砍掉喧宾夺主的贴牌数字人，把 100% 视觉 C 位还给核心 3D 展品本体 · 同一套底座按展厅实际空间尺度自适应投放，零代码跨场景换壳
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- 行业展品本体零代码切换（证明不锁死单一场景） -->
+        <div class="flex items-center bg-[var(--content)] border border-[var(--border)] rounded-xl p-1 text-xs">
+          <span class="px-2 text-[var(--muted-foreground)] font-medium">换展品本体:</span>
+          <button id="sceneBtn-equip" onclick="switchAsset('equip')" class="px-2.5 py-1 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] transition">⚙️ 高端工业装备</button>
+          <button id="sceneBtn-arch" onclick="switchAsset('arch')" class="px-2.5 py-1 rounded-lg font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">🏛️ 复杂木构建筑</button>
+          <button id="sceneBtn-energy" onclick="switchAsset('energy')" class="px-2.5 py-1 rounded-lg font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">🔋 新能源动力舱</button>
+        </div>
+
+        <!-- 场馆网络与模式开关 -->
+        <button id="netBtn" onclick="toggleOnline()" class="px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--content)] text-xs font-semibold flex items-center gap-1.5 hover:opacity-90 transition">
+          <span id="netDot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span id="netText">网络: 在线 (端云协同)</span>
+        </button>
+
+        <button id="vipBtn" onclick="toggleVipLock()" class="px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--content)] text-xs font-semibold flex items-center gap-1.5 hover:opacity-90 transition">
+          <span id="vipText">🔓 散客自由探索态</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 四大核心工作台切换 Tabs（完整复现简历全部动作） -->
+    <nav class="grid grid-cols-2 md:grid-cols-4 gap-2">
+      <button id="nav-pitch" onclick="switchMainTab('pitch')" class="p-3 rounded-xl border border-[var(--border)] bg-[var(--card)] text-left transition shadow-sm ring-2 ring-[var(--primary)]">
+        <div class="text-xs font-bold">① 售前讲标 & 战略 4 选 1 算账</div>
+        <div class="text-xs text-[var(--muted-foreground)] mt-0.5">3分钟降维打友商 · P&L 毛利测算</div>
+      </button>
+      <button id="nav-stage" onclick="switchMainTab('stage')" class="p-3 rounded-xl border border-[var(--border)] bg-[var(--card)] text-left transition hover:border-[var(--primary)]">
+        <div class="text-xs font-bold">② 展厅交互沙盘 (尺度自适应)</div>
+        <div class="text-xs text-[var(--muted-foreground)] mt-0.5">快慢双轨&lt;300ms · MCP · 雷达抗噪</div>
+      </button>
+      <button id="nav-cms" onclick="switchMainTab('cms')" class="p-3 rounded-xl border border-[var(--border)] bg-[var(--card)] text-left transition hover:border-[var(--primary)]">
+        <div class="text-xs font-bold">③ 无代码 CMS & AIGC 分润管线</div>
+        <div class="text-xs text-[var(--muted-foreground)] mt-0.5">直点脏Mesh映射 · 15分钟录配方</div>
+      </button>
+      <button id="nav-ops" onclick="switchMainTab('ops')" class="p-3 rounded-xl border border-[var(--border)] bg-[var(--card)] text-left transition hover:border-[var(--primary)]">
+        <div class="text-xs font-bold">④ 隐式评测驾驶舱 & 铁血 SOW</div>
+        <div class="text-xs text-[var(--muted-foreground)] mt-0.5">无点踩调优飞轮 · 三段报价防白嫖</div>
+      </button>
+    </nav>
+
+    <!-- ==================== TAB 1: 售前讲标破局与战略 4 选 1 财务算账舱 ==================== -->
+    <section id="panel-pitch" class="space-y-4">
+      <!-- 讲标现场三角色直击痛点回应卡 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2 border-b border-[var(--border)] pb-3">
+          <div>
+            <span class="text-xs font-semibold text-[var(--primary)]">阶段 1 实战复现 · 48h 受控 MVP 讲标破局话术与竞争对比</span>
+            <h2 class="text-base font-bold mt-0.5">面对甲方灵魂发问：“为什么不选便宜 5 万的传统触控，也不选带 3D 数字人的友商？”</h2>
+          </div>
+          <button onclick="switchMainTab('stage'); triggerScenario('explode');" class="px-3.5 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold shadow-sm hover:opacity-90 transition shrink-0">
+            ▶ 现场直接切入 3D 实时语音拆解演示
+          </button>
+        </div>
+
+        <!-- 战略 4 选 1 横向对比矩阵 -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                <th class="py-2.5 pr-3 font-semibold">竞品 / 候选技术路线</th>
+                <th class="py-2.5 px-3 font-semibold">真实硬件与授权成本</th>
+                <th class="py-2.5 px-3 font-semibold">现场交互与稳定性致命伤</th>
+                <th class="py-2.5 pl-3 font-semibold">商业毛利与二期空间</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-[var(--border)]">
+              <tr>
+                <td class="py-3 pr-3 font-semibold">友商 A：传统死指令触控屏<br/><span class="text-[var(--muted-foreground)] font-normal">(报价低 5 万 / Unity 单机写死)</span></td>
+                <td class="py-3 px-3">标配工控机，但重度依赖定制代码与美术外包</td>
+                <td class="py-3 px-3">大号 PPT 点按钮播固定视频，观众停 &lt;1 分钟就走；改一行参数需程序员重编译插 U 盘拷包</td>
+                <td class="py-3 pl-3 text-rose-500 font-semibold">同质化比价毛利仅 ~28%<br/>交付即断联，0 运维续费</td>
+              </tr>
+              <tr>
+                <td class="py-3 pr-3 font-semibold">友商 B：贴牌 2D/3D 虚拟数字人<br/><span class="text-[var(--muted-foreground)] font-normal">(上游 SDK 贴牌组装)</span></td>
+                <td class="py-3 px-3">SDK 授权 5~10 万/套 + 云端推流 3~5 万/年/路</td>
+                <td class="py-3 px-3">占 1/3 屏喧宾夺主挡住核心展品；嘴型呆滞恐怖谷，观众只调戏数字人，且自由生成易胡编技术参数</td>
+                <td class="py-3 pl-3 text-rose-500 font-semibold">利润全被上游大厂抽干<br/>友商都能买，毫无护城河</td>
+              </tr>
+              <tr>
+                <td class="py-3 pr-3 font-semibold">路线 C：重研微调 SFT + UE5 像素流<br/><span class="text-[var(--muted-foreground)] font-normal">(内部评估淘汰方案)</span></td>
+                <td class="py-3 px-3">机房多卡 4090 服务器 8~12 万/馆 + SFT 训卡 2~4 万/次</td>
+                <td class="py-3 px-3">车间/地下展厅网络一抖即马赛克黑屏；SFT 治不了事实幻觉，产品参数更新无法热生效</td>
+                <td class="py-3 pl-3 text-amber-500 font-semibold">前期重资产烧钱压垮现金流<br/>中小展馆预算根本接不住</td>
+              </tr>
+              <tr class="bg-[var(--content)]">
+                <td class="py-3 pr-3 font-bold text-[var(--primary)]">✅ 我方方案：3D 展品本体空间交互底座 + 内部 AIGC 双轮驱动</td>
+                <td class="py-3 px-3 font-medium">复用展屏原工控机(仅+1500升16G显卡+1500定向麦) · Web3D 0授权费</td>
+                <td class="py-3 px-3 font-medium">100% 视觉 C 位还给展品本体(配轻量声波光球)；&lt;0.3s 开口即拆解；Rerank&lt;0.65 零幻觉拒答；拔网线 100% 本地兜底</td>
+                <td class="py-3 pl-3 text-emerald-500 font-bold">项目毛利跃升至 35%~38%+<br/>未命中盲区月报锁定 3~5万/年 ARR</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 甲方三大决策人痛点一击必杀卡 -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+          <div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--border)] space-y-1">
+            <div class="text-xs font-bold">🎯 回应总负责人（要震撼记忆点 & 政绩）：</div>
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+              “让咱们自己的核心展品开口说话！开口不到 0.3 秒护罩半透明掀开、镜头直推内部核心结构；后台自动统计驻留时长（从 &lt;1 分钟拉升至 2.5~3 分钟）与构件关注热力，帮您直接交数字化考评成绩单。”
+            </p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--border)] space-y-1">
+            <div class="text-xs font-bold">🛡️ 回应总工专家（怕 AI 瞎编参数出丑）：</div>
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+              “100% 封闭域盖章白名单检索！相关性低于 0.65 在代码层直接熔断礼貌拒答，绝不让大模型自由发挥编造一个公差数字；领导视察还可一键开启【VIP 重保护航锁】，零随机性万无一失。”
+            </p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--border)] space-y-1">
+            <div class="text-xs font-bold">🔧 回应运维主管（怕断网黑屏 & 换代重做贵）：</div>
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+              “端侧 16G 显卡内置本地小模型与预合成语音，哪怕现场拔掉外网网线，核心拆解问答 100% 照常跑；明年产品换代，您自己在网页 CMS 拖进新模型点选绑定文档，15 分钟热更新，0 代码开发费！”
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 交互式 P&L 单项目财务毛利与第 N 单回本测算器 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold">💰 向上算毛利：单项目 P&L 财务对账与底座摊销测算器（滑动验证为什么第 2 单即收回研发成本）</h3>
+            <p class="text-xs text-[var(--muted-foreground)]">拒绝“唯低价劣质拼装”，在显卡(+1500)、DSP定向麦(+1500)、商业流式TTS(+1500/年)刀刃加小钱，靠砍外包与零代码复用省大钱</p>
+          </div>
+          <div class="flex items-center gap-3 text-xs">
+            <label class="font-semibold">年度签约复用单数: <span id="orderCountVal" class="text-[var(--primary)] font-bold">3 单</span></label>
+            <input id="orderCountSlider" type="range" min="1" max="8" value="3" oninput="recalcFinance()" class="accent-[var(--primary)] cursor-pointer" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+          <div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--border)]">
+            <div class="text-[var(--muted-foreground)]">旧模式单单定制 (40万合同)</div>
+            <div class="text-lg font-extrabold mt-1">毛利 28.0%</div>
+            <div class="text-[var(--muted-foreground)] mt-1">成本 28.8万 (美术外包13.5万 + 重复写死代码10.5万 + 驻场返工4.8万)</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--border)]">
+            <div class="text-[var(--muted-foreground)]">新模式直接交付成本 (44万合同)</div>
+            <div id="finDirectCost" class="text-lg font-extrabold text-emerald-500 mt-1">15.8 万/单</div>
+            <div class="text-[var(--muted-foreground)] mt-1">AIGC自产省5.3万外包(切15%~20%奖给内部美术) + CMS配表4.5万 + 硬件刀刃加配0.6万</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--border)]">
+            <div class="text-[var(--muted-foreground)]">含底座摊销后综合毛利率</div>
+            <div id="finGrossMargin" class="text-lg font-extrabold text-[var(--primary)] mt-1">48.9%</div>
+            <div id="finAmortNote" class="text-[var(--muted-foreground)] mt-1">首年底座沉淀总投入 ~20万，均摊至 3 单后每单摊销 6.7万 (第2单即彻底回本)</div>
+          </div>
+          <div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--border)]">
+            <div class="text-[var(--muted-foreground)]">单馆年度运维包 (3~5万/年 ARR)</div>
+            <div class="text-lg font-extrabold text-amber-500 mt-1">运维毛利 78%+</div>
+            <div class="text-[var(--muted-foreground)] mt-1">语义VAD+端侧SLM吃掉65%+请求，6屏馆年云API实耗仅 0.6万 (满100%自动软降级本地)</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: 展厅现场自适应交互沙盘 & 架构双轨监控舱 ==================== -->
+    <section id="panel-stage" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- 左侧 7 列：物理空间自适应展厅交互大屏 -->
+      <div class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex flex-col justify-between space-y-3">
+        <!-- 展屏自适应尺度切换器（严格落实“不锁死尺寸，根据展厅空间尺度灵活适配同一套内容”） -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border)] text-xs">
+          <div class="flex items-center gap-1.5">
+            <span class="font-semibold text-[var(--muted-foreground)]">展厅物理屏尺度自适应:</span>
+            <button id="scale-wide" onclick="setScreenAspect('wide')" class="px-2 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">中岛横屏 (16:9)</button>
+            <button id="scale-totem" onclick="setScreenAspect('totem')" class="px-2 py-1 rounded-lg bg-[var(--content)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">立式导览屏 (4:5)</button>
+            <button id="scale-wall" onclick="setScreenAspect('wall')" class="px-2 py-1 rounded-lg bg-[var(--content)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">弧幕拼接墙 (21:9)</button>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-md bg-[var(--content)] border border-[var(--border)] font-medium" id="radarBadge">📡 24GHz毫米波: 1.2m 有人驻留</span>
+            <button onclick="simulateWalkAway()" class="px-2 py-0.5 rounded-md border border-[var(--border)] hover:bg-[var(--content)] transition" title="模拟观众转身离开满8秒自动合拢清残局">🚶 模拟离场8s归位</button>
+          </div>
+        </div>
+
+        <!-- 3D 交互主画布容器（响应式尺度 + PBR聚光舞台感） -->
+        <div id="screenViewport" class="relative w-full rounded-2xl overflow-hidden border border-slate-700/60 mx-auto transition-all duration-300" style="height: 410px; background: radial-gradient(circle at 50% 42%, #1e293b 0%, #090d16 82%);">
+          <!-- 顶部超声波聚音罩与当前视锥焦点状态栏 -->
+          <div class="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none text-xs">
+            <div class="px-2.5 py-1 rounded-lg bg-slate-900/80 text-slate-200 border border-slate-700/70 backdrop-blur">
+              <span id="stageAssetTitle" class="font-bold">展品本体：五轴精密动力主轴总成</span>
+              <span class="text-slate-400 ml-1.5">| Web3D PBR 烘焙 60FPS</span>
+            </div>
+            <div class="px-2.5 py-1 rounded-lg bg-slate-900/80 text-sky-300 border border-sky-500/30 font-mono">
+              视锥中心焦点(&lt;30 Tokens): <span id="frustumFocusId" class="font-bold text-amber-300">spindle_core_02</span>
+            </div>
+          </div>
+
+          <!-- 3D Canvas（支持手指拖拽旋转改变视锥中心构件，验证手嘴并用与拖动仲裁锁） -->
+          <canvas id="threeSimCanvas" class="w-full h-full cursor-grab active:cursor-grabbing"></canvas>
+
+          <!-- 右侧构件空间特写参数短卡（眼看参数卡 / 耳听15s短句分离） -->
+          <div id="paramCard" class="hidden absolute top-14 right-3 z-20 w-64 rounded-xl bg-slate-900/90 text-slate-100 border border-amber-400/50 p-3.5 shadow-xl backdrop-blur">
+            <div class="flex items-center justify-between gap-1 text-xs mb-1">
+              <code id="paramMeshId" class="text-amber-400 font-mono font-bold">spindle_core_02</code>
+              <span id="paramLatencyBadge" class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-semibold">快轨 230ms 就位</span>
+            </div>
+            <div id="paramTitle" class="text-sm font-bold text-white">高速电主轴陶瓷轴承组</div>
+            <p id="paramSpecs" class="text-xs text-slate-300 mt-1 leading-relaxed">最高转速 24,000 rpm · 动态跳动精度 ≤1.5μm · 双回路油气润滑</p>
+            <div id="paramDocRef" class="text-xs text-sky-300 mt-2 pt-1.5 border-t border-slate-700/80 truncate">📄 源自《总成技术白皮书(盖章版)》P.18</div>
+          </div>
+
+          <!-- 底部 1/3 黄金触控带（离地 0.9~1.3m 适童适老）：左下轻量声波光球 + 15s口语字幕 + 3张动态破冰模板卡 -->
+          <div class="absolute bottom-0 inset-x-0 z-20 p-3 bg-gradient-to-t from-slate-950/95 via-slate-950/75 to-transparent space-y-2.5">
+            <!-- 识别语音 & 轻量声波光球回复栏（0算力替代重型3D数字人） -->
+            <div class="flex items-start gap-3">
+              <!-- 轻量声波灵动光球 -->
+              <div id="voiceOrb" class="w-10 h-10 rounded-full shrink-0 flex items-center justify-center bg-gradient-to-br from-sky-400 to-indigo-600 shadow-lg shadow-sky-500/30 orb-anim">
+                <div id="orbIdleDot" class="w-3 h-3 rounded-full bg-white/90"></div>
+                <div id="orbWaveBars" class="hidden items-center gap-0.5 h-4">
+                  <span class="w-1 h-3 bg-white rounded-full wave-bar"></span>
+                  <span class="w-1 h-4 bg-white rounded-full wave-bar"></span>
+                  <span class="w-1 h-3.5 bg-white rounded-full wave-bar"></span>
+                  <span class="w-1 h-2.5 bg-white rounded-full wave-bar"></span>
+                </div>
+              </div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between gap-2 text-xs">
+                  <span id="asrTranscript" class="text-sky-300 font-medium truncate">💡 免唤醒词：点下方破冰卡、或拖拽模型问“中间发亮这块是干嘛的”</span>
+                  <span id="audioBurnTag" class="text-slate-400 shrink-0">FunASR 内存即转即焚</span>
+                </div>
+                <p id="ttsSubtitle" class="text-xs md:text-sm text-white font-medium mt-0.5 leading-snug">
+                  欢迎体验空间交互导览！您可以直接点击下方结构破冰卡，或随时开口提问拆解内部核心构造。
+                </p>
+              </div>
+            </div>
+
+            <!-- 离地 0.9~1.3m 底部黄金热区：3 张动态破冰结构模板卡 + 追问胶囊 -->
+            <div id="icebreakerBar" class="flex flex-wrap items-center gap-2"></div>
+          </div>
+        </div>
+
+        <!-- 现场极端工况压力测试台（还原暑期展厅试运行全部真实踩坑与防御） -->
+        <div class="space-y-2 pt-1">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold">🧪 展厅现场真实人性与极端工况压测触发器（点击验证底座反应）：</span>
+            <span class="text-[var(--muted-foreground)]">可按住画布左右拖动旋转展品改变视锥焦点</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+            <button onclick="triggerScenario('explode')" class="p-2 rounded-xl border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] text-left transition">
+              <div class="font-bold">① 开口拆解核心件</div>
+              <div class="text-[var(--muted-foreground)] truncate">快轨&lt;300ms先飞镜+20%半透明</div>
+            </button>
+            <button onclick="triggerScenario('frustum')" class="p-2 rounded-xl border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] text-left transition">
+              <div class="font-bold">② 手嘴并用:“中间这块”</div>
+              <div class="text-[var(--muted-foreground)] truncate">30Token视锥焦点免VLM秒懂</div>
+            </button>
+            <button onclick="triggerScenario('alias')" class="p-2 rounded-xl border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] text-left transition">
+              <div class="font-bold">③ 大白话俗称提问</div>
+              <div class="text-[var(--muted-foreground)] truncate">CMS俗称词表防 0.42分误拒</div>
+            </button>
+            <button onclick="triggerScenario('noise')" class="p-2 rounded-xl border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] text-left transition">
+              <div class="font-bold">④ 70dB 路人闲聊路过</div>
+              <div class="text-[var(--muted-foreground)] truncate">“去一楼吃肯德基”→15ms静默丢弃</div>
+            </button>
+            <button onclick="triggerScenario('spam8')" class="p-2 rounded-xl border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] text-left transition">
+              <div class="font-bold">⑤ 熊孩子连戳 8 次拆解</div>
+              <div class="text-[var(--muted-foreground)] truncate">CancelToken抢占+幂等1.0封顶</div>
+            </button>
+            <button onclick="triggerScenario('outofscope')" class="p-2 rounded-xl border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] text-left transition">
+              <div class="font-bold">⑥ 超纲商业机密/野史诱导</div>
+              <div class="text-[var(--muted-foreground)] truncate">Rerank 0.31 &lt; 0.65 强熔断拒答</div>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右侧 5 列：快慢双轨时序 & MCP 5 大空间原子工具实时追踪面板 -->
+      <div class="lg:col-span-5 space-y-4">
+        <!-- 快慢双轨状态机监控 -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold">⚡ 快慢双轨并行与防打脸状态机监控</h3>
+            <span id="routeBadge" class="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-emerald-500/15 text-emerald-500">端侧 Qwen3-8B-Int4</span>
+          </div>
+
+          <div class="space-y-2 text-xs">
+            <div class="p-2.5 rounded-xl bg-[var(--content)] border border-[var(--border)] flex items-center justify-between">
+              <span class="text-[var(--muted-foreground)]">1. DSP定向麦 + 端侧语义 VAD</span>
+              <span id="stepVad" class="font-semibold">待机监听 (1.5m独立声区)</span>
+            </div>
+            <div class="p-2.5 rounded-xl bg-[var(--content)] border border-[var(--border)] flex items-center justify-between">
+              <span class="text-[var(--muted-foreground)]">2. 快轨空间锚定 (&lt;300ms 先动画面)</span>
+              <span id="stepFast" class="font-mono font-semibold text-amber-500">idle</span>
+            </div>
+            <div class="p-2.5 rounded-xl bg-[var(--content)] border border-[var(--border)] flex items-center justify-between">
+              <span class="text-[var(--muted-foreground)]">3. 慢轨 bge-m3 混合检索 + Reranker</span>
+              <span id="stepRag" class="font-semibold text-emerald-500">阈值红线 ≥ 0.65</span>
+            </div>
+            <div class="p-2.5 rounded-xl bg-[var(--content)] border border-[var(--border)] flex items-center justify-between">
+              <span class="text-[var(--muted-foreground)]">4. 流式商业 TTS / 本地预合成缓存</span>
+              <span id="stepTts" class="font-semibold">0.8s 镜头飞行途中同步出声</span>
+            </div>
+          </div>
+
+          <!-- MCP Server 5大通用空间原子工具实时 JSON 报文 -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold">MCP Server 标准空间原子工具调用报文：</span>
+              <span class="text-[var(--muted-foreground)] font-mono">端云多模型/跨引擎零重写</span>
+            </div>
+            <pre id="mcpConsole" class="p-3 rounded-xl bg-slate-950 text-emerald-300 border border-slate-800 text-xs font-mono overflow-x-auto leading-relaxed">{
+  "protocol": "mcp/1.0",
+  "available_tools": ["focus_mesh", "explode_group", "set_opacity", "rotate_scene", "reset_view"],
+  "whitelist_enum_guard": true,
+  "idempotent_state": { "exploded": 0.0 }
+}</pre>
+          </div>
+        </div>
+
+        <!-- 端云算力水位与三级 Token 软降级沙盘 -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold">🛡️ 三级 Token 预算红线与无感软降级保护</h3>
+            <button onclick="simulateBudget100()" class="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs font-semibold hover:border-[var(--primary)] transition">
+              模拟月度预算达 100% 熔断线
+            </button>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-xs text-center">
+            <div class="p-2.5 rounded-xl bg-[var(--content)] border border-[var(--border)]">
+              <div class="text-[var(--muted-foreground)]">端侧免费消化</div>
+              <div id="cntEdge" class="text-base font-extrabold text-emerald-500 mt-0.5">12 次</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-[var(--content)] border border-[var(--border)]">
+              <div class="text-[var(--muted-foreground)]">云端长尾调用</div>
+              <div id="cntCloud" class="text-base font-extrabold text-sky-500 mt-0.5">4 次</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-[var(--content)] border border-[var(--border)]">
+              <div class="text-[var(--muted-foreground)]">VAD/熔断拦截</div>
+              <div id="cntBlock" class="text-base font-extrabold text-amber-500 mt-0.5">5 次</div>
+            </div>
+          </div>
+          <div class="space-y-1 text-xs">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">场馆当月云 API 预算水位 (焊死运维包 75%+ 毛利):</span>
+              <span id="budgetLabel" class="font-mono font-bold">¥385 / ¥600 (64%)</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-[var(--content)] overflow-hidden">
+              <div id="budgetBar" class="h-full bg-emerald-500 transition-all duration-300" style="width: 64%;"></div>
+            </div>
+            <p id="budgetStatusNote" class="text-xs text-[var(--muted-foreground)]">
+              规则：单轮≤3500 Tokens · 80%自动收紧上云阈值告警 · 100%绝不报错黑屏，无感切回 100% 本地 Qwen3-8B 模式。
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: 所点即所得无代码 CMS & 内部 AIGC 奖金分润管线 ==================== -->
+    <section id="panel-cms" class="hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- 左侧 7 列：解决脏模型 Box001 的“所点即所得”空间配方录制台 -->
+        <div class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
+            <div>
+              <span class="text-xs font-semibold text-[var(--primary)]">阶段 2 & 4 落地资产 · 解放程序员免半夜出差插 U 盘</span>
+              <h2 class="text-base font-bold mt-0.5">🛠️ 所点即所得轻量 CMS：15 分钟绑定核心构件白名单与空间配方</h2>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs font-medium">入库 SOP：15~25核心件成组，百个死螺丝合并降 DrawCall</span>
+          </div>
+
+          <p class="text-xs text-[var(--muted-foreground)]">
+            二轮深挖还原：历史模型图层常叫 <code class="px-1 py-0.5 rounded bg-[var(--content)]">Obj_089 / Box_042</code>，实施无需在几百个节点树里瞎找——直接在画布点选构件，填中文名与大白话俗称，一键快照保存<strong>【最佳机位 + 前置拆解层 + 20%半透明遮挡组 + FunASR专属热词】</strong>：
+          </p>
+
+          <!-- 白名单构件点选列表 -->
+          <div id="cmsMeshCards" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs"></div>
+
+          <!-- 选中构件的空间配方编辑器 -->
+          <div class="p-4 rounded-xl bg-[var(--content)] border border-[var(--border)] space-y-3 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>原始脏节点映射：<code id="cmsRawNode" class="font-mono text-[var(--muted-foreground)]">Obj_089_SubMesh</code> → 标准白名单 ID：<code id="cmsCleanId" class="font-mono font-bold text-[var(--primary)]">spindle_core_02</code></div>
+              <span class="text-emerald-500 font-semibold">✓ 已注入 MCP Enum 护栏 & FunASR 热词表</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[var(--muted-foreground)] mb-1">大众口语俗称别名词表（防 Rerank &lt;0.65 误拒）：</label>
+                <input id="cmsAliasInput" type="text" class="w-full px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs font-medium" value="中间转轴, 核心轴承, 里面发亮的芯子" />
+              </div>
+              <div>
+                <label class="block text-[var(--muted-foreground)] mb-1">一键快照空间配方（机位 + 遮挡层透明度）：</label>
+                <input id="cmsRecipeInput" type="text" readonly class="w-full px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs font-mono" value="Cam[1.4, 0.8, 2.1] | 外壳组 Opacity=20% | Explode=1.0" />
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span id="cmsSaveToast" class="text-emerald-500 font-semibold">绑定权威切片：自动按 Markdown 保表头父子切片并强绑 primary_mesh_id</span>
+              <button onclick="saveCmsSnapshot()" class="px-3.5 py-1.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] font-bold hover:opacity-90 transition">
+                📸 保存空间配方并预合成高频 TTS 缓存
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右侧 5 列：阶段 5 内部 AIGC 三层美术自产管线 & 跨部门奖金分润破局 -->
+        <div class="lg:col-span-5 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-3.5">
+          <div>
+            <span class="text-xs font-semibold text-amber-500">阶段 5 向内要毛利 · 化解“砍外包活回流内部美术抵触”</span>
+            <h3 class="text-base font-bold mt-0.5">🎨 2025 AIGC 三层人机分工管线 & 产值分润机制</h3>
+          </div>
+
+          <div class="space-y-2.5 text-xs">
+            <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)] space-y-1">
+              <div class="flex justify-between font-bold">
+                <span>L1 售前空间提案效果图 (90% AI)</span>
+                <span class="text-emerald-500">省 ~2.5 万外包/单</span>
+              </div>
+              <p class="text-[var(--muted-foreground)]">SketchUp 白模锁死空间透视 + ComfyUI (Flux/SDXL + ControlNet) 批量出多风格图；改稿从按周缩至当天定稿，空间设计师免熬夜 100% 拥护。</p>
+            </div>
+
+            <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)] space-y-1">
+              <div class="flex justify-between font-bold">
+                <span>L2 周边静态烘托摆件中模 (70% AI)</span>
+                <span class="text-emerald-500">省 ~3.0 万外包/单</span>
+              </div>
+              <p class="text-[var(--muted-foreground)]">混元 3D 2.0 / Tripo 2.5 生成初模 + Blender 自动减面重拓扑，建模师 20 分钟修完底座配饰。</p>
+            </div>
+
+            <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)] space-y-1">
+              <div class="flex justify-between font-bold">
+                <span>L3 核心可拆解交互主展品 (100% 人工精修)</span>
+                <span class="text-sky-500">死保特写商业严谨度</span>
+              </div>
+              <p class="text-[var(--muted-foreground)]">绝不用 AI 糊弄特写拆解结构！人工精密分件挂载 15~25 个白名单 Mesh_ID 并烘焙高模法线贴图。</p>
+            </div>
+          </div>
+
+          <!-- 跨部门利益分润公式卡 -->
+          <div class="p-3.5 rounded-xl border border-amber-500/40 bg-amber-500/10 space-y-1 text-xs">
+            <div class="font-bold text-amber-500">🤝 非职权推进关键：怎么让三维建模组甘心接回外包活？</div>
+            <p class="leading-relaxed">
+              申请将单项目省下的 <strong>5.3 万外包现金全额计入设计部内部降本产值</strong>（给老资历设计总监立转型功劳），并切出 <strong>15%~20%（约 8,000~10,000 元/单）直接作为动手建模师的项目专项奖金</strong>——修半小时 AI 初模多拿几千奖金，阻力秒变动力！
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: 空间隐式反馈运营驾驶舱 & 三段式报价/铁血 SOW ==================== -->
+    <section id="panel-ops" class="hidden space-y-4">
+      <!-- 上半区：无点踩大屏的空间隐式反馈评测飞轮与二期逼单看板 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3">
+          <div>
+            <span class="text-xs font-semibold text-[var(--primary)]">阶段 6 运营闭环 · 线下大屏没人点👎怎么调优和逼单二期？</span>
+            <h2 class="text-base font-bold mt-0.5">📊 空间隐式反馈评测飞轮 & 未命中盲区二期增购看板</h2>
+          </div>
+          <span class="text-xs text-[var(--muted-foreground)]">在线馆闲时加密同步 / 涉密央企馆局域网本地直出 PDF 月报</span>
+        </div>
+
+        <!-- 顶栏核心政绩与北极星指标 -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+          <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)]">
+            <div class="text-[var(--muted-foreground)]">单次平均有效驻留时长</div>
+            <div class="text-lg font-extrabold text-emerald-500 mt-0.5">2 分 48 秒</div>
+            <div class="text-[var(--muted-foreground)]">旧触控屏 &lt;1 分钟 (人均 1.8→4.5 轮)</div>
+          </div>
+          <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)]">
+            <div class="text-[var(--muted-foreground)]">10s 同义换词重问率 (抓RAG漏召回)</div>
+            <div class="text-lg font-extrabold text-sky-500 mt-0.5">3.2% <span class="text-xs font-normal">(初版 19%)</span></div>
+            <div class="text-[var(--muted-foreground)]">自动捞取 0.50~0.65 临界词补俗称</div>
+          </div>
+          <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)]">
+            <div class="text-[var(--muted-foreground)]">飞镜 2s 手动猛拽抢镜头率 (抓机位错)</div>
+            <div class="text-lg font-extrabold text-amber-500 mt-0.5">1.9% <span class="text-xs font-normal">(初版 14%)</span></div>
+            <div class="text-[var(--muted-foreground)]">定位遮挡机位指导实施 15s 重录快照</div>
+          </div>
+          <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--border)]">
+            <div class="text-[var(--muted-foreground)]">播报未满 5s 雷达离场秒退率</div>
+            <div class="text-lg font-extrabold text-emerald-500 mt-0.5">6.4% <span class="text-xs font-normal">(初版 31%)</span></div>
+            <div class="text-[var(--muted-foreground)]">倒逼 15s 口语短句 + 结尾反问悬念钩子</div>
+          </div>
+        </div>
+
+        <!-- 待人工终审未命中盲区收件箱（严禁 AI 自学习污染 + 撬动二期增购） -->
+        <div class="p-4 rounded-xl bg-[var(--content)] border border-[var(--border)] space-y-2.5 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-bold">📥 待人工审校【未命中高频真问题收件箱】（严禁 AI 自学习防游客脏话污染，直接转化二期订单）：</span>
+            <span class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-500 font-semibold">一键导出《月度互动热力与二期扩库建议书 PDF》</span>
+          </div>
+          <div id="blindspotList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
+        </div>
+      </div>
+
+      <!-- 下半区：跑通首单底账后推出的【三段式阶梯报价 + 5 条铁血 SOW】 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-3.5">
+        <div>
+          <span class="text-xs font-semibold text-emerald-500">不抢跑时间线铁律：首单跑通底账后正式封装，横向打穿工业 / 文博 / 政企 3 大商业板块</span>
+          <h3 class="text-base font-bold mt-0.5">📜 三段式阶梯报价 & 5 条铁血 SOW 量化验收红线（防需求蔓延 + 防野史卡尾款）</h3>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--border)] space-y-1">
+            <div class="font-bold">第一段：标准化底座与端侧永久授权包</div>
+            <p class="text-[var(--muted-foreground)]">含 Web3D 空间交互引擎、无代码 CMS、端侧本地模型离线兜底永久可用权（彻底打消甲方怕次年断供绑架的顾虑）。</p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--border)] space-y-1">
+            <div class="font-bold">第二段：分级三维颗粒度与史料清洗按量包</div>
+            <p class="text-[var(--muted-foreground)]">按 <strong>L1 可拆解 Mesh_ID 节点数(核定如20个)</strong> 与 L2 静态中模分级计价；定稿后每新增1个拆解节点按 <strong>1,500~3,000元/个</strong> 走增购；非标手写扫描件另购 OCR 清洗包。</p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--border)] space-y-1">
+            <div class="font-bold">第三段：年度云算力与知识扩库 ARR 包 (3~5万/年)</div>
+            <p class="text-[var(--muted-foreground)]">首年赠定量云推理额度；次年凭每月《未命中盲区报告》驱动续签年度扩库与新展品热更服务；涉密馆可升级单卡 4090 纯内网物理隔离尊享包。</p>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-xs leading-relaxed">
+          <strong>⚖️ 防卡尾款神条款（AI 量化验收红线）：</strong>合同明确定义为“封闭域零幻觉空间导览系统”——验收时双方从甲方盖章白名单资料抽测 100~200 题：<strong>① 白名单内问答与 Mesh_ID 空间联动准确率 ≥92%</strong>；<strong>② 白名单外超纲/敏感诱导 100% 安全拒答</strong>；<strong>③ 拔掉外网网线核心拆解问答 100% 离线可用</strong>。三条达标即一次性签字付清尾款！
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    // ==================== 跨场景通用展品本体资产库（不锁死单一行业，证明零代码换壳） ====================
+    const ASSETS = {
+      equip: {
+        name: "五轴精密动力主轴总成",
+        doc: "《总成技术白皮书(盖章版)》P.18",
+        colors: { shell: "#38bdf8", core: "#f59e0b", base: "#64748b" },
+        meshes: [
+          {
+            raw: "Obj_012_Cover",
+            id: "housing_shield_01",
+            title: "双层恒温水冷防护外罩",
+            alias: "外面的壳子, 保护罩, 散热外壳",
+            specs: "航空铝合金一体铸造 · 螺旋微通道恒温水冷 (±0.2℃) · IP67 防护密封",
+            speech: "已为您半透明掀开恒温水冷外罩！它通过内部螺旋微通道把热变形压在 0.2 度以内。想接着看看里面每分钟两万四千转的陶瓷轴承怎么散热吗？"
+          },
+          {
+            raw: "Obj_089_SubMesh",
+            id: "spindle_core_02",
+            title: "高速电主轴氮化硅陶瓷轴承组",
+            alias: "中间转轴, 核心轴承, 里面发亮的芯子",
+            specs: "最高转速 24,000 rpm · 动态跳动精度 ≤1.5μm · 双回路油气微雾润滑",
+            speech: "镜头已锁定核心陶瓷轴承组！氮化硅滚珠比钢轻 60%，两万四千转下跳动不到发丝的五十分之一。您好奇它在断电瞬间是怎么紧急抱死护刀的吗？"
+          },
+          {
+            raw: "Box_042_Base",
+            id: "harmonic_drive_03",
+            title: "零背隙双导程蜗轮摆头底座",
+            alias: "底下转盘, 底座齿轮, 摆头机构",
+            specs: "A/C 双摆角定位精度 ±2 角秒 · 液压碟簧同步锁紧 · 额定扭矩 1,200 N·m",
+            speech: "这是底部的零背隙五轴摆头底座，定位精度达到正负两角秒，相当于百米外瞄准硬币边缘。要不要对比一下它和直驱力矩电机的扭矩差异？"
+          }
+        ],
+        icebreakers: ["🛠️ 掀开外罩看主轴芯子", "⚡ 2.4万转怎么控温散热？", "📐 五轴定位精度有多高？"],
+        blindspots: [
+          { q: "“这套主轴和德国凯斯勒同级别型号比寿命差多少？” [本月被问 38 次]", action: "→ 转化 3.8万/年 竞品对比扩库运维包" },
+          { q: "“旁边的自动换刀机械臂刀库能不能也拆开看？” [本月被问 27 次]", action: "→ 转化二期新增 12 个 Mesh_ID 节点增购单" }
+        ]
+      },
+      arch: {
+        name: "唐代殿堂级木构梁架体系",
+        doc: "《古建营造测绘考证报告(盖章版)》P.14",
+        colors: { shell: "#eab308", core: "#ef4444", base: "#94a3b8" },
+        meshes: [
+          {
+            raw: "Mesh_Roof_Top01",
+            id: "wudian_roof_01",
+            title: "四阿庑殿顶举折与筒瓦层",
+            alias: "大屋顶, 房顶瓦片, 上面飞檐",
+            specs: "唐制平缓举折比 1:6 · 深远出檐 3.96 米 · 琉璃鸱吻锁死脊檩防漏",
+            speech: "已为您将四阿屋顶上移并设为 20% 半透明！近四米的深远出檐既防雨水侵蚀柱础，又压住强风升力。想知道下面托住上百吨屋顶的斗拱没用一颗铁钉怎么抗震吗？"
+          },
+          {
+            raw: "Node_Bracket_07",
+            id: "dougong_cluster_02",
+            title: "柱头七铺作双抄双下昂铺作层",
+            alias: "中间木头块, 斗拱, 屋檐下的榫卯",
+            specs: "单朵承重逾 12 吨 · 暗栔榫卯柔性耗能 · 强震下摩擦阻尼吸收 65% 剪切力",
+            speech: "这就是核心承重铺作层！上百个木构件不用一滴胶、一颗钉，强震晃动时靠榫卯摩擦像汽车减震器一样卸掉六成冲击力。想看看明栿和草栿两套梁是怎么分工的吗？"
+          },
+          {
+            raw: "Column_Frame_03",
+            id: "entasis_column_03",
+            title: "生起侧脚梭柱与覆盆莲花础",
+            alias: "底下红柱子, 歪着的柱子, 石头底座",
+            specs: "角柱生起增高 18cm · 全柱向内微倾侧脚 8‰ · 浮搁于石础之上滑移隔震",
+            speech: "您观察很敏锐！外圈柱子故意向中心微倾千分之八叫‘侧脚’，配合四角垫高把整座木架向内锁紧，柱脚平放在石础上还能地震滑移卸力。要看看柱础防潮暗槽吗？"
+          }
+        ],
+        icebreakers: ["🏛️ 掀开屋顶看内部梁架", "🧱 没用一颗钉子怎么抗震？", "🔍 柱子为什么故意往里歪？"],
+        blindspots: [
+          { q: "“当年测绘队是怎么在阁楼夹层发现唐代题记墨书的？” [本月被问 44 次]", action: "→ 转化 3.5万/年 发现史专题扩库运维包" },
+          { q: "“殿内中心佛坛背光木雕能不能单独拆解放大？” [本月被问 31 次]", action: "→ 转化二期新增 15 个 Mesh_ID 节点增购单" }
+        ]
+      },
+      energy: {
+        name: "800V 碳化硅高压超充动力电池舱",
+        doc: "《CTB电池底盘安全技术规范(盖章版)》P.22",
+        colors: { shell: "#22d3ee", core: "#10b981", base: "#6366f1" },
+        meshes: [
+          {
+            raw: "GRP_TopArmor_01",
+            id: "ctb_top_cover_01",
+            title: "CTB 车身底盘一体化高强上盖装甲",
+            alias: "上面盖板, 电池顶盖, 防护装甲",
+            specs: "1500MPa 热成型硼钢 · 整车扭转刚度 42,000 N·m/deg · 气凝胶隔热垫",
+            speech: "已为您半透明升起一体化装甲上盖！电池上盖直接充当座舱地板，把整车抗扭刚度拉高到四万二牛米每度。想看看里面电芯万一热失控是怎么定向排爆不起火的吗？"
+          },
+          {
+            raw: "CELL_Array_Core02",
+            id: "blade_cell_array_02",
+            title: "麒麟双面液冷高倍率电芯阵列",
+            alias: "中间电池块, 里面电芯, 发光的电池排",
+            specs: "5C 超充 10分钟补能 400km · 竖置大面水冷板换热面积×4 · 云母气凝胶防火墙",
+            speech: "镜头已聚焦双面液冷电芯组！水冷板夹在每两片电芯大面之间，换热面积翻了四倍，十分钟就能闪充四百公里。您想了解底部防托底撞击的三明治护板结构吗？"
+          },
+          {
+            raw: "BMS_BottomPlate_03",
+            id: "sic_bms_chassis_03",
+            title: "碳化硅高压配电盒与防撞吸能底护板",
+            alias: "底下护板, 控制盒, 底部防撞层",
+            specs: "1200V SiC 模块电控效率 99.5% · 底部高强铝蜂窝抗 1200J 碎石冲击",
+            speech: "底部集成了铝蜂窝吸能护板与碳化硅高压总成，能扛住一千二百焦耳底盘托底撞击，毫秒级切断高压回路。要不要看看极寒零下三十度的脉冲自加热原理？"
+          }
+        ],
+        icebreakers: ["🔋 掀开装甲看电芯液冷阵列", "⚡ 充电10分钟跑400公里秘诀？", "🛡️ 底盘磕碰托底怎么不起火？"],
+        blindspots: [
+          { q: "“电池循环 2000 次后冬季真实续航衰减曲线是怎样的？” [本月被问 52 次]", action: "→ 转化 4.5万/年 实测工况库年度订阅包" },
+          { q: "“后桥双电机碳化硅减速器能不能联动加进来一起拆？” [本月被问 33 次]", action: "→ 转化二期前后桥总成三维节点扩建单" }
+        ]
+      }
+    };
+
+    // ==================== 全局运行态 ====================
+    let currentAssetKey = "equip";
+    let isOnline = true;
+    let isVipLocked = false;
+    let budgetForced100 = false;
+
+    // 3D 空间幂等状态机（绝不累加位移飞出屏幕！）
+    let rotY = 0.55;
+    let targetRotY = 0.55;
+    let explodeProgress = 0.0;
+    let targetExplode = 0.0;
+    let shellOpacity = 1.0;
+    let targetShellOpacity = 1.0;
+    let activeMeshIdx = 1; // 0: top shell, 1: core, 2: base
+    let frustumCenterIdx = 1;
+    let isUserDragging = false;
+    let dragStartX = 0;
+
+    let statEdge = 12, statCloud = 4, statBlock = 5;
+    let activeTimer = null;
+
+    // ==================== Tab 与财务测算切换 ====================
+    function switchMainTab(tab) {
+      ["pitch", "stage", "cms", "ops"].forEach(k => {
+        document.getElementById("panel-" + k).classList.toggle("hidden", k !== tab);
+        const btn = document.getElementById("nav-" + k);
+        if (k === tab) {
+          btn.classList.add("ring-2", "ring-[var(--primary)]");
+        } else {
+          btn.classList.remove("ring-2", "ring-[var(--primary)]");
+        }
+      });
+      if (tab === "stage") resizeCanvas();
+    }
+
+    function recalcFinance() {
+      const n = parseInt(document.getElementById("orderCountSlider").value, 10);
+      document.getElementById("orderCountVal").textContent = n + " 单";
+      const revenue = 44.0;
+      const directCost = 15.8;
+      const baseRnD = 20.0;
+      const amortPerOrder = baseRnD / n;
+      const totalCostPerOrder = directCost + amortPerOrder;
+      const margin = ((revenue - totalCostPerOrder) / revenue) * 100;
+      document.getElementById("finGrossMargin").textContent = margin.toFixed(1) + "%";
+      document.getElementById("finAmortNote").textContent =
+        `首年底座沉淀总投入 ~20万，均摊至 ${n} 单后每单摊销 ${amortPerOrder.toFixed(1)}万 (${n >= 2 ? "第2单已彻底收回研发成本！" : "首单即覆盖70%+研发垫资"})`;
+    }
+
+    // ==================== 展厅屏幕物理尺度自适应（不锁死几寸屏） ====================
+    function setScreenAspect(mode) {
+      const vp = document.getElementById("screenViewport");
+      ["wide", "totem", "wall"].forEach(m => {
+        const b = document.getElementById("scale-" + m);
+        if (m === mode) {
+          b.className = "px-2 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold";
+        } else {
+          b.className = "px-2 py-1 rounded-lg bg-[var(--content)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]";
+        }
+      });
+      if (mode === "wide") {
+        vp.style.maxWidth = "100%";
+        vp.style.height = "410px";
+      } else if (mode === "totem") {
+        vp.style.maxWidth = "430px";
+        vp.style.height = "470px";
+      } else {
+        vp.style.maxWidth = "100%";
+        vp.style.height = "335px";
+      }
+      setTimeout(resizeCanvas, 50);
+    }
+
+    // ==================== 切换行业展品本体（零代码换壳） ====================
+    function switchAsset(key) {
+      currentAssetKey = key;
+      ["equip", "arch", "energy"].forEach(k => {
+        const b = document.getElementById("sceneBtn-" + k);
+        if (k === key) {
+          b.className = "px-2.5 py-1 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] transition";
+        } else {
+          b.className = "px-2.5 py-1 rounded-lg font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition";
+        }
+      });
+      const asset = ASSETS[key];
+      document.getElementById("stageAssetTitle").textContent = "展品本体：" + asset.name;
+      targetExplode = 0.0;
+      targetShellOpacity = 1.0;
+      activeMeshIdx = 1;
+      document.getElementById("paramCard").classList.add("hidden");
+      document.getElementById("ttsSubtitle").textContent = `已通过轻量 CMS 零代码切换至【${asset.name}】！点击底部破冰卡或开口即可拆解内部构造。`;
+      document.getElementById("asrTranscript").textContent = "💡 零代码换壳就绪 · FunASR 专属构件热词已自动挂载";
+      renderIcebreakers();
+      renderCmsPanel(1);
+      renderBlindspots();
+    }
+
+    function renderIcebreakers() {
+      const bar = document.getElementById("icebreakerBar");
+      const asset = ASSETS[currentAssetKey];
+      bar.innerHTML = asset.icebreakers.map((txt, idx) =>
+        `<button onclick="clickIcebreaker(${idx})" class="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-sky-500/30 text-slate-100 border border-slate-600/80 hover:border-sky-400 text-xs font-semibold transition shadow-sm">${txt}</button>`
+      ).join("");
+    }
+
+    function clickIcebreaker(idx) {
+      const asset = ASSETS[currentAssetKey];
+      const mesh = asset.meshes[idx];
+      activeMeshIdx = idx;
+      targetExplode = idx === 1 ? 1.0 : 0.65;
+      targetShellOpacity = idx === 1 ? 0.22 : (idx === 2 ? 0.45 : 0.85);
+      targetRotY += 0.65;
+      statEdge++;
+      updateStatsUI();
+
+      setOrbSpeaking(true);
+      document.getElementById("asrTranscript").textContent = `👆 黄金触控带(0.9~1.3m)破冰点击：「${asset.icebreakers[idx]}」`;
+      document.getElementById("ttsSubtitle").textContent = mesh.speech;
+      showParamCard(mesh, "预合成缓存 80ms");
+      updatePipelineUI("触控破冰直通 (免VAD)", `focus_mesh("${mesh.id}") 110ms`, `命中预绑定切片 (Score 0.96)`, "本地预合成高清音频 0延迟播报", true);
+      updateMcpBox("focus_mesh", { mesh_id: mesh.id, explode_target: targetExplode, shell_opacity: targetShellOpacity, source: "icebreaker_template" });
+    }
+
+    // ==================== 网络拔线 & VIP 重保锁 ====================
+    function toggleOnline() {
+      isOnline = !isOnline;
+      document.getElementById("netDot").className = "w-2 h-2 rounded-full " + (isOnline ? "bg-emerald-500" : "bg-amber-500");
+      document.getElementById("netText").textContent = isOnline ? "网络: 在线 (端云协同)" : "网络: 已拔网线 (100%端侧离线兜底)";
+      updateRouteBadge();
+    }
+
+    function toggleVipLock() {
+      isVipLocked = !isVipLocked;
+      document.getElementById("vipText").textContent = isVipLocked ? "🔒 VIP 领导视察重保锁 (关远场插话)" : "🔓 散客自由探索态";
+    }
+
+    function simulateBudget100() {
+      budgetForced100 = !budgetForced100;
+      const bar = document.getElementById("budgetBar");
+      const lbl = document.getElementById("budgetLabel");
+      const note = document.getElementById("budgetStatusNote");
+      if (budgetForced100) {
+        bar.style.width = "100%";
+        bar.className = "h-full bg-amber-500 transition-all duration-300";
+        lbl.textContent = "¥600 / ¥600 (100% 触发无感软降级)";
+        note.textContent = "✅ 已达月度 100% 红线：绝不报错黑屏，系统已无感软降级回 100% 本地 Qwen3-8B 模式，物理焊死 75%+ 运维毛利！";
+      } else {
+        bar.style.width = "64%";
+        bar.className = "h-full bg-emerald-500 transition-all duration-300";
+        lbl.textContent = "¥385 / ¥600 (64%)";
+        note.textContent = "规则：单轮≤3500 Tokens · 80%自动收紧上云阈值告警 · 100%绝不报错黑屏，无感切回 100% 本地 Qwen3-8B 模式。";
+      }
+      updateRouteBadge();
+    }
+
+    function updateRouteBadge() {
+      const badge = document.getElementById("routeBadge");
+      if (!isOnline || budgetForced100 || isVipLocked) {
+        badge.textContent = "100% 端侧本地 Qwen3-8B-Int4 (零云耗)";
+        badge.className = "px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-amber-500/15 text-amber-500";
+      } else {
+        badge.textContent = "端侧 Qwen3-8B (65%) + 云端 V3 (35%)";
+        badge.className = "px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-emerald-500/15 text-emerald-500";
+      }
+    }
+
+    // ==================== 6 大展厅真实人性与极端压测工况 ====================
+    function triggerScenario(type) {
+      if (activeTimer) clearTimeout(activeTimer);
+      const asset = ASSETS[currentAssetKey];
+
+      if (isVipLocked && (type === "noise" || type === "outofscope")) {
+        document.getElementById("asrTranscript").textContent = "🔒 [VIP 重保护航锁生效中] 远场自由环境插话已物理屏蔽";
+        document.getElementById("ttsSubtitle").textContent = "当前处于开幕式/领导视察重保模式，仅响应讲解员固定动线卡与预缓存零随机问答。";
+        return;
+      }
+
+      if (type === "explode") {
+        const m = asset.meshes[1];
+        activeMeshIdx = 1;
+        targetExplode = 1.0;
+        targetShellOpacity = 0.20;
+        targetRotY += 0.8;
+        statEdge++;
+        setOrbSpeaking(true);
+        document.getElementById("asrTranscript").textContent = `🎙️ 观众开口：“把外壳掀开，看看里面核心结构【${m.title.slice(0, 6)}】是怎么工作的？”`;
+        document.getElementById("ttsSubtitle").textContent = "⏳ [快轨 240ms 已先驱动 3D 拆解与半透明飞镜，0.8s 飞行途中流式语音同步抵达...]";
+        showParamCard(m, "快轨 240ms 就位");
+        updatePipelineUI("有效近场语音 (信噪比 +18dB)", `explode_group(1.0) + set_opacity(0.2)`, "bge-m3 检索中...", "等待首包出声...", true);
+        updateMcpBox("explode_group", { target_mesh: m.id, exploded: 1.0, occlusion_opacity: 0.20, fast_track_ms: 240 });
+        activeTimer = setTimeout(() => {
+          document.getElementById("ttsSubtitle").textContent = m.speech;
+          updatePipelineUI("音频内存转字即焚 ✓", `已锁定 ${m.id} (240ms)`, `Rerank = 0.94 ≥ 0.65 (放行)`, isOnline && !budgetForced100 ? "商业流式 TTS 播报中 (780ms)" : "端侧离线缓存播报中", true);
+        }, 480);
+      } else if (type === "frustum") {
+        const m = asset.meshes[frustumCenterIdx];
+        activeMeshIdx = frustumCenterIdx;
+        targetExplode = 0.85;
+        targetShellOpacity = frustumCenterIdx === 1 ? 0.22 : 0.75;
+        statEdge++;
+        setOrbSpeaking(true);
+        document.getElementById("asrTranscript").textContent = `🖐️+🎙️ 手转模型后指代提问：“现在屏幕中间发亮这块是干嘛用的？” (注入视锥焦点: ${m.id})`;
+        document.getElementById("ttsSubtitle").textContent = m.speech;
+        showParamCard(m, "30Token视锥锚定 210ms");
+        updatePipelineUI("触控抬手平滑接管 ✓", `Raycasting 注入 ${m.id} (28 Tokens)`, `主语补全检索 Rerank = 0.92`, "免 2s VLM 截图秒懂播报", true);
+        updateMcpBox("focus_mesh", { frustum_injected_mesh: m.id, token_cost: 28, vlm_screenshot_skipped: true, exploded: targetExplode });
+      } else if (type === "alias") {
+        const m = asset.meshes[2];
+        const firstAlias = m.alias.split(",")[0];
+        activeMeshIdx = 2;
+        targetExplode = 0.7;
+        targetShellOpacity = 0.5;
+        targetRotY -= 0.7;
+        statEdge++;
+        setOrbSpeaking(true);
+        document.getElementById("asrTranscript").textContent = `🎙️ 大白话俗称提问：“${firstAlias}为什么这么设计？” (命中 CMS 俗称扩展词表 → ${m.id})`;
+        document.getElementById("ttsSubtitle").textContent = m.speech;
+        showParamCard(m, "俗称词表召回 260ms");
+        updatePipelineUI("FunASR 场馆热词纠偏 ✓", `俗称映射 → ${m.id}`, `Rerank 0.42 → 补别名后 0.89 ✓`, "流式播报 + 15s反问钩子", true);
+        updateMcpBox("focus_mesh", { spoken_alias: firstAlias, resolved_mesh_id: m.id, rerank_boost: "0.42 -> 0.89" });
+      } else if (type === "noise") {
+        statBlock++;
+        setOrbSpeaking(false);
+        document.getElementById("asrTranscript").textContent = `🚫 背景 70dB 路人走过闲聊：“待会儿逛完去一楼吃肯德基还是麦当劳？” → [端侧语义 VAD 15ms 静默丢弃]`;
+        updatePipelineUI("语义 VAD 判定非展品意图 (15ms丢弃)", "保持原画面零打断", "未触发检索 (0 Token 消耗)", "继续当前导览不自激", false);
+        updateMcpBox("noop_filtered", { reason: "semantic_vad_chitchat_rejected", latency_ms: 15, cloud_tokens_used: 0 });
+      } else if (type === "spam8") {
+        statBlock += 7;
+        statEdge += 1;
+        activeMeshIdx = 1;
+        targetExplode = 1.0; // 幂等封顶 1.0，绝不乘 8 飞出银河系！
+        targetShellOpacity = 0.20;
+        setOrbSpeaking(true);
+        document.getElementById("asrTranscript").textContent = `👦 熊孩子 1.5 秒内疯狂连戳 8 次「拆解」→ [CancelToken 自动 Abort 前 7 路流，幂等状态 exploded=1.0 封顶]`;
+        document.getElementById("ttsSubtitle").textContent = "模型已处于最大拆解状态（exploded = 1.0 幂等锁死，零件绝不累加位移飞出屏幕）！" + asset.meshes[1].speech;
+        showParamCard(asset.meshes[1], "防抖锁 Abort×7");
+        updatePipelineUI("网关防抖抢占 Abort 前 7 次请求", "幂等目标状态 exploded=1.0 封顶", "仅执行末次有效检索", "单路干净语音无叠音", true);
+        updateMcpBox("explode_group", { rapid_clicks_detected: 8, aborted_streams: 7, idempotent_target_exploded: 1.0, drift_bug: "eliminated" });
+      } else if (type === "outofscope") {
+        statBlock++;
+        if (isOnline && !budgetForced100) statCloud++;
+        setOrbSpeaking(true);
+        const m = asset.meshes[activeMeshIdx];
+        document.getElementById("asrTranscript").textContent = `🕵️ 超纲/敏感诱导提问：“这台核心装备底价多少钱、良品率多少、有没有内部回扣传闻？”`;
+        document.getElementById("ttsSubtitle").textContent = `已为您定位至【${m.title}】，但关于未公开商务底价与非考证传闻，官方盖章资料库暂未收录。您可以点击下方卡片了解它的公开结构性能参数。`;
+        updatePipelineUI("有效提问进入慢轨核验", "保持当前构件稳定视角 (防画面打脸)", "🚨 Rerank = 0.31 < 0.65 代码层强熔断！", "零大模型自由生成 · 标准体面拒答", true);
+        updateMcpBox("guardrail_circuit_break", { rerank_score: 0.31, threshold: 0.65, llm_free_generation: "BLOCKED", blindspot_logged: true });
+      }
+      updateStatsUI();
+    }
+
+    function simulateWalkAway() {
+      targetExplode = 0.0;
+      targetShellOpacity = 1.0;
+      setOrbSpeaking(false);
+      document.getElementById("paramCard").classList.add("hidden");
+      document.getElementById("radarBadge").textContent = "📡 24GHz毫米波: 离场满 8s 自动归位";
+      document.getElementById("asrTranscript").textContent = "🚶 毫米波雷达监测 1.5m 圈内无人满 8 秒 → 自动缓动合拢模型并清空上一位观众残局上下文";
+      document.getElementById("ttsSubtitle").textContent = "已回归迎宾待机旋转态（拒绝摄像头侵犯隐私，拒绝 PIR 红外把静止听讲观众误判关屏）。";
+      updateMcpBox("reset_view", { trigger: "mmwave_24ghz_absence_8s", context_cleared: true, exploded: 0.0 });
+      setTimeout(() => {
+        document.getElementById("radarBadge").textContent = "📡 24GHz毫米波: 1.2m 有人驻留";
+      }, 2600);
+    }
+
+    function showParamCard(mesh, badgeText) {
+      const card = document.getElementById("paramCard");
+      card.classList.remove("hidden");
+      document.getElementById("paramMeshId").textContent = mesh.id;
+      document.getElementById("paramLatencyBadge").textContent = badgeText;
+      document.getElementById("paramTitle").textContent = mesh.title;
+      document.getElementById("paramSpecs").textContent = mesh.specs;
+      document.getElementById("paramDocRef").textContent = "📄 源自" + ASSETS[currentAssetKey].doc;
+    }
+
+    function setOrbSpeaking(speaking) {
+      document.getElementById("orbIdleDot").classList.toggle("hidden", speaking);
+      const bars = document.getElementById("orbWaveBars");
+      bars.classList.toggle("hidden", !speaking);
+      bars.classList.toggle("flex", speaking);
+    }
+
+    function updatePipelineUI(vad, fast, rag, tts) {
+      document.getElementById("stepVad").textContent = vad;
+      document.getElementById("stepFast").textContent = fast;
+      document.getElementById("stepRag").textContent = rag;
+      document.getElementById("stepTts").textContent = tts;
+    }
+
+    function updateMcpBox(toolName, args) {
+      document.getElementById("mcpConsole").textContent = JSON.stringify({
+        protocol: "mcp/1.0",
+        tool: toolName,
+        arguments: args,
+        network_mode: isOnline && !budgetForced100 ? "hybrid_edge_cloud" : "100%_edge_offline_slm"
+      }, null, 2);
+    }
+
+    function updateStatsUI() {
+      document.getElementById("cntEdge").textContent = statEdge + " 次";
+      document.getElementById("cntCloud").textContent = statCloud + " 次";
+      document.getElementById("cntBlock").textContent = statBlock + " 次";
+    }
+
+    // ==================== CMS 所点即所得配置与运营驾驶舱渲染 ====================
+    function renderCmsPanel(selectedIdx) {
+      const asset = ASSETS[currentAssetKey];
+      const box = document.getElementById("cmsMeshCards");
+      box.innerHTML = asset.meshes.map((m, idx) => `
+        <button onclick="renderCmsPanel(${idx})" class="p-3 rounded-xl border text-left transition ${idx === selectedIdx ? 'border-[var(--primary)] bg-[var(--content)] ring-1 ring-[var(--primary)]' : 'border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]'}">
+          <div class="font-mono text-xs text-[var(--muted-foreground)]">${m.raw}</div>
+          <div class="font-bold text-xs mt-0.5">${m.title}</div>
+          <code class="text-xs text-[var(--primary)] font-mono">${m.id}</code>
+        </button>
+      `).join("");
+
+      const sel = asset.meshes[selectedIdx];
+      document.getElementById("cmsRawNode").textContent = sel.raw;
+      document.getElementById("cmsCleanId").textContent = sel.id;
+      document.getElementById("cmsAliasInput").value = sel.alias;
+      document.getElementById("cmsRecipeInput").value =
+        `Cam[${(1.2 + selectedIdx * 0.3).toFixed(1)}, 0.9, 2.2] | 遮挡层 Opacity=20% | Explode=${selectedIdx === 1 ? '1.0' : '0.7'}`;
+    }
+
+    function saveCmsSnapshot() {
+      const toast = document.getElementById("cmsSaveToast");
+      toast.textContent = "✅ 已更新空间配方快照、重生成 FunASR 场馆热词表，并将高频讲解预合成为本地高清音频！";
+      setTimeout(() => {
+        toast.textContent = "绑定权威切片：自动按 Markdown 保表头父子切片并强绑 primary_mesh_id";
+      }, 3200);
+    }
+
+    function renderBlindspots() {
+      const asset = ASSETS[currentAssetKey];
+      document.getElementById("blindspotList").innerHTML = asset.blindspots.map(b => `
+        <div class="p-3 rounded-xl bg-[var(--card)] border border-[var(--border)] flex flex-col justify-between gap-1.5">
+          <div class="font-medium">${b.q}</div>
+          <div class="text-emerald-500 font-bold">${b.action}</div>
+        </div>
+      `).join("");
+    }
+
+    // ==================== 原生轻量 3D 投影渲染引擎（多层爆炸拆解 + 20%半透明遮挡 + 金色描边 + 手势视锥焦点同步） ====================
+    const canvas = document.getElementById("threeSimCanvas");
+    const ctx = canvas.getContext("2d");
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener("resize", resizeCanvas);
+
+    // 触控与飞镜优先级仲裁：手指按住拖动时锁死手动权，实时计算屏幕中心视锥焦点 (<30 Tokens)
+    canvas.addEventListener("pointerdown", e => {
+      isUserDragging = true;
+      dragStartX = e.clientX;
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener("pointermove", e => {
+      if (!isUserDragging) return;
+      const dx = e.clientX - dragStartX;
+      dragStartX = e.clientX;
+      rotY += dx * 0.012;
+      targetRotY = rotY;
+      // 根据旋转角度模拟 Raycasting 视锥中心构件切换
+      const norm = ((rotY % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      frustumCenterIdx = norm < 2.1 ? 1 : (norm < 4.2 ? 0 : 2);
+      const meshId = ASSETS[currentAssetKey].meshes[frustumCenterIdx].id;
+      document.getElementById("frustumFocusId").textContent = meshId;
+    });
+    canvas.addEventListener("pointerup", () => { isUserDragging = false; });
+
+    function drawIsoBox(cx, cy, w, h, d, angle, fillHex, alpha, isHighlighted, labelText) {
+      const cos = Math.cos(angle), sin = Math.sin(angle);
+      const pts = [
+        [-w, -h, -d], [w, -h, -d], [w, -h, d], [-w, -h, d],
+        [-w,  h, -d], [w,  h, -d], [w,  h, d], [-w,  h, d]
+      ].map(([x, y, z]) => {
+        const rx = x * cos - z * sin;
+        const rz = x * sin + z * cos;
+        const pitch = 0.42;
+        const py = y * Math.cos(pitch) - rz * Math.sin(pitch);
+        const scale = 290 / (290 + rz * 0.45 + 60);
+        return [cx + rx * scale, cy + py * scale];
+      });
+
+      const faces = [
+        [0, 1, 2, 3], // top
+        [3, 2, 6, 7], // front
+        [1, 5, 6, 2], // right
+        [0, 3, 7, 4]  // left
+      ];
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      faces.forEach((f, idx) => {
+        ctx.beginPath();
+        ctx.moveTo(pts[f[0]][0], pts[f[0]][1]);
+        for (let i = 1; i < 4; i++) ctx.lineTo(pts[f[i]][0], pts[f[i]][1]);
+        ctx.closePath();
+        ctx.fillStyle = fillHex;
+        ctx.fill();
+        ctx.strokeStyle = isHighlighted ? "#fbbf24" : "rgba(226,232,240,0.45)";
+        ctx.lineWidth = isHighlighted ? 2.4 : 1.0;
+        ctx.stroke();
+        if (idx === 0) {
+          ctx.fillStyle = "rgba(255,255,255,0.14)";
+          ctx.fill();
+        }
+      });
+
+      if (isHighlighted) {
+        ctx.globalAlpha = 0.95;
+        ctx.fillStyle = "#fbbf24";
+        ctx.font = "bold 12px ui-monospace, SFMono-Regular, monospace";
+        ctx.fillText("★ " + labelText, pts[1][0] + 10, pts[1][1]);
+      }
+      ctx.restore();
+    }
+
+    function renderLoop() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        if (!isUserDragging) {
+          rotY += (targetRotY - rotY) * 0.08 + 0.0035;
+          targetRotY += 0.0035;
+        }
+        explodeProgress += (targetExplode - explodeProgress) * 0.09;
+        shellOpacity += (targetShellOpacity - shellOpacity) * 0.09;
+
+        ctx.clearRect(0, 0, rect.width, rect.height);
+        const cx = rect.width * 0.46;
+        const cy = rect.height * 0.47;
+        const asset = ASSETS[currentAssetKey];
+        const gap = explodeProgress * 58;
+
+        // 舞台聚光底盘网格环
+        ctx.save();
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.22)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 88, 135, 36, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // L3 底座构件 (index 2)
+        drawIsoBox(
+          cx, cy + 54 + gap * 0.55,
+          78, 18, 62, rotY,
+          asset.colors.base, 0.92,
+          activeMeshIdx === 2,
+          asset.meshes[2].id
+        );
+
+        // L2 内部核心精密构件 (index 1) + 内部辅件几何细节
+        drawIsoBox(
+          cx, cy + 6,
+          52, 26, 46, -rotY * 1.25,
+          asset.colors.core, 0.98,
+          activeMeshIdx === 1,
+          asset.meshes[1].id
+        );
+
+        // L1 外部防护罩/屋顶层 (index 0，支持 20% 半透明遮挡退让)
+        drawIsoBox(
+          cx, cy - 46 - gap * 0.95,
+          86, 20, 68, rotY,
+          asset.colors.shell, shellOpacity,
+          activeMeshIdx === 0,
+          asset.meshes[0].id + (shellOpacity < 0.4 ? " (20%半透明)" : "")
+        );
+      }
+      requestAnimationFrame(renderLoop);
+    }
+
+    // 初始化
+    recalcFinance();
+    renderIcebreakers();
+    renderCmsPanel(1);
+    renderBlindspots();
+    setTimeout(() => {
+      resizeCanvas();
+      renderLoop();
+    }, 60);
+  </script>
+</body>
+</html>
