@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI 展厅智能运营驾驶舱</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-5 md:p-8">
+  <div class="max-w-6xl mx-auto space-y-6">
+
+    <!-- 极简顶栏：标题 + 场馆切换 + 导出报告 -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-4 border-b border-[var(--border)]">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <h1 class="text-xl font-bold tracking-tight">AI 展厅运营驾驶舱</h1>
+          <span id="modePill" class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--content)] border border-[var(--border)] text-[var(--muted-foreground)]">在线脱敏同步 · 音频即转即焚</span>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5 text-xs">
+        <div class="inline-flex bg-[var(--card)] border border-[var(--border)] rounded-xl p-1">
+          <button id="btnHallOnline" onclick="switchHall('industrial')" class="px-3 py-1.5 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] transition">常规在线馆</button>
+          <button id="btnHallSecret" onclick="switchHall('classified')" class="px-3 py-1.5 rounded-lg font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">涉密纯内网馆</button>
+        </div>
+        <button onclick="openReport()" class="px-4 py-2 rounded-xl bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] font-semibold transition">
+          导出月度汇报 PDF
+        </button>
+      </div>
+    </header>
+
+    <!-- 4 个极简核心 KPI（大数字 + 单行短标注，绝不堆砌废话） -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5">
+        <div class="text-xs text-[var(--muted-foreground)]">月有效互动人次 (&gt;5s)</div>
+        <div class="flex items-baseline gap-2 mt-2">
+          <span id="kpiVisits" class="text-2xl font-bold tracking-tight">4,620</span>
+          <span id="kpiDelta" class="text-xs font-semibold text-emerald-500">↑186%</span>
+        </div>
+      </div>
+
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5">
+        <div class="text-xs text-[var(--muted-foreground)]">1.5m 破冰转化率</div>
+        <div class="flex items-baseline gap-2 mt-2">
+          <span id="kpiConvert" class="text-2xl font-bold tracking-tight">69.2%</span>
+          <span class="text-xs text-[var(--muted-foreground)]">毫米波雷达</span>
+        </div>
+      </div>
+
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5">
+        <div class="text-xs text-[var(--muted-foreground)]">平均驻留时长</div>
+        <div class="flex items-baseline gap-2 mt-2">
+          <span id="kpiDuration" class="text-2xl font-bold tracking-tight">2m 48s</span>
+          <span class="text-xs text-[var(--muted-foreground)]">4.5 轮/人</span>
+        </div>
+      </div>
+
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5">
+        <div class="text-xs text-[var(--muted-foreground)]">封闭域零幻觉合规</div>
+        <div class="flex items-baseline gap-2 mt-2">
+          <span class="text-2xl font-bold tracking-tight text-emerald-500">100%</span>
+          <span id="kpiThreshold" class="text-xs text-[var(--muted-foreground)]">红线 ≥0.68</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 极简分段导航：每次只聚焦 1 个核心视图，彻底告别杂乱 -->
+    <nav class="flex items-center gap-6 border-b border-[var(--border)] text-sm">
+      <button id="tab-diag" onclick="switchTab('diag')" class="pb-3 font-semibold border-b-2 border-[var(--primary)] text-[var(--foreground)] transition">
+        隐式归因诊断
+      </button>
+      <button id="tab-biz" onclick="switchTab('biz')" class="pb-3 font-medium border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">
+        构件热力与二期商机
+      </button>
+      <button id="tab-sys" onclick="switchTab('sys')" class="pb-3 font-medium border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">
+        算力治理与自检灯
+      </button>
+    </nav>
+
+    <!-- ==================== 视图 1：空间隐式反馈 5 步归因诊断 ==================== -->
+    <section id="view-diag" class="space-y-5">
+      <!-- 简明 3 项全馆基线指标条 -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex items-center justify-between">
+          <div>
+            <div class="text-[var(--muted-foreground)]">10s 换词重问率</div>
+            <div class="text-lg font-bold mt-1">3.4%</div>
+          </div>
+          <span class="px-2.5 py-1 rounded-lg bg-[var(--content)] text-[var(--muted-foreground)]">抓 RAG 漏召回</span>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex items-center justify-between">
+          <div>
+            <div class="text-[var(--muted-foreground)]">飞镜 2s 抢镜头率</div>
+            <div class="text-lg font-bold mt-1">2.1%</div>
+          </div>
+          <span class="px-2.5 py-1 rounded-lg bg-[var(--content)] text-[var(--muted-foreground)]">抓机位与 ID 错</span>
+        </div>
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex items-center justify-between">
+          <div>
+            <div class="text-[var(--muted-foreground)]">5s 离场秒退率</div>
+            <div class="text-lg font-bold mt-1">6.8%</div>
+          </div>
+          <span class="px-2.5 py-1 rounded-lg bg-[var(--content)] text-[var(--muted-foreground)]">全馆基线 6.5%</span>
+        </div>
+      </div>
+
+      <!-- 构件级异常离群卡片列表 -->
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl divide-y divide-[var(--border)]" id="anomalyRows"></div>
+    </section>
+
+    <!-- ==================== 视图 2：3D 构件热力与未命中盲区商机 ==================== -->
+    <section id="view-biz" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- 左 5 列：构件关注度热力 -->
+      <div class="lg:col-span-5 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold">3D 构件关注度热力</h2>
+          <span class="text-xs text-[var(--muted-foreground)]">近 30 天</span>
+        </div>
+        <div id="heatRows" class="space-y-4 text-xs"></div>
+      </div>
+
+      <!-- 右 7 列：未命中高频盲区（人工终审 + 二期增购） -->
+      <div class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold">未命中高频盲区收件箱（人工终审防污染）</h2>
+          <span id="pendingBadge" class="text-xs font-semibold text-amber-500">待审 3 项</span>
+        </div>
+        <div id="inboxRows" class="divide-y divide-[var(--border)] text-xs"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 视图 3：算力治理红线与工控机 5 盏自检灯 ==================== -->
+    <section id="view-sys" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- 左 7 列：月度预算红线与端云分流 -->
+      <div class="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 space-y-5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold">端云算力治理与月度预算红线</h2>
+          <button id="btnBudgetSim" onclick="toggleBudget()" class="px-3 py-1.5 rounded-lg bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] text-xs font-semibold transition">
+            模拟达 100% 软降级
+          </button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-4 text-xs">
+          <div class="p-4 rounded-xl bg-[var(--content)]">
+            <div class="text-[var(--muted-foreground)]">VAD 过滤噪音</div>
+            <div class="text-xl font-bold mt-1">26.4%</div>
+          </div>
+          <div class="p-4 rounded-xl bg-[var(--content)]">
+            <div class="text-[var(--muted-foreground)]">端侧 / 缓存消化</div>
+            <div id="edgePct" class="text-xl font-bold text-emerald-500 mt-1">66.8%</div>
+          </div>
+          <div class="p-4 rounded-xl bg-[var(--content)]">
+            <div class="text-[var(--muted-foreground)]">云端长尾调用</div>
+            <div id="cloudPct" class="text-xl font-bold text-sky-500 mt-1">33.2%</div>
+          </div>
+        </div>
+
+        <div class="space-y-2 text-xs">
+          <div class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">本月云端推理水位</span>
+            <span id="budgetVal" class="font-mono font-semibold">¥418 / ¥650 (64%)</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-[var(--content)] overflow-hidden">
+            <div id="budgetBar" class="h-full bg-emerald-500 transition-all duration-300" style="width: 64%;"></div>
+          </div>
+          <p id="budgetDesc" class="text-xs text-[var(--muted-foreground)] pt-1">
+            80% 自动企微告警 · 100% 绝不报错黑屏，无感软降级回本地 Qwen3-8B 模式。
+          </p>
+        </div>
+      </div>
+
+      <!-- 右 5 列：5 盏极简健康自检灯 -->
+      <div class="lg:col-span-5 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-6 space-y-5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold">现场工控机 5 盏自检灯</h2>
+          <span class="text-xs text-emerald-500 font-medium">全部正常</span>
+        </div>
+        <div class="space-y-3 text-xs">
+          <div class="flex items-center justify-between py-2 border-b border-[var(--border)]">
+            <span class="text-[var(--muted-foreground)]">Web3D 显卡渲染帧率</span>
+            <span class="flex items-center gap-2 font-semibold"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>60 FPS 满帧</span>
+          </div>
+          <div class="flex items-center justify-between py-2 border-b border-[var(--border)]">
+            <span class="text-[var(--muted-foreground)]">DSP 硬件回声消除定向麦</span>
+            <span class="flex items-center gap-2 font-semibold"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>±30° 主波束正常</span>
+          </div>
+          <div class="flex items-center justify-between py-2 border-b border-[var(--border)]">
+            <span class="text-[var(--muted-foreground)]">24GHz 毫米波存在雷达</span>
+            <span class="flex items-center gap-2 font-semibold"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>心跳在线</span>
+          </div>
+          <div class="flex items-center justify-between py-2 border-b border-[var(--border)]">
+            <span class="text-[var(--muted-foreground)]">端侧本地 SLM 推理容器</span>
+            <span class="flex items-center gap-2 font-semibold"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>看门狗运行中</span>
+          </div>
+          <div class="flex items-center justify-between py-2">
+            <span class="text-[var(--muted-foreground)]">云端网络通道</span>
+            <span id="netStatusRow" class="flex items-center gap-2 font-semibold"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>已连接 (3.5s熔断保护)</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- 月度汇报弹窗 -->
+  <div id="modalMask" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold">月度汇报与二期扩库建议书</h3>
+        <button onclick="closeReport()" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]">关闭</button>
+      </div>
+      <div id="modalBody" class="space-y-3 text-xs leading-relaxed text-[var(--muted-foreground)]"></div>
+      <div class="flex justify-end pt-2">
+        <button onclick="closeReport()" class="px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold">确认导出 PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DATA = {
+      industrial: {
+        pill: "常规在线馆 · 夜间脱敏同步 · 音频即转即焚",
+        visits: "4,620", delta: "↑186%", convert: "69.2%", duration: "2m 48s", threshold: "红线 ≥0.68",
+        secret: false,
+        anomalies: [
+          { id: "a1", mesh: "cooling_jacket_04", title: "5s 离场秒退率异常", cur: "26.4%", base: "6.5%", cause: "开场白照搬手册念了 190 字配方，观众 4 秒走人", action: "切为 15s 口语短句 + 参数短卡分离", after: "6.2%", fixed: false },
+          { id: "a2", mesh: "harmonic_base_03", title: "飞镜 2s 抢镜头率异常", cur: "17.8%", base: "2.1%", cause: "机位拉得过近且被底部破冰卡遮挡底座", action: "CMS 15s 重录避开底部安全区机位", after: "1.9%", fixed: false },
+          { id: "a3", mesh: "ceramic_spindle_02", title: "10s 换词重问率异常", cur: "14.2%", base: "3.4%", cause: "高频口语“中间亮芯子”未录入词表被误拒", action: "补录俗称词表并注入 FunASR 热词", after: "2.8%", fixed: false }
+        ],
+        heat: [
+          { name: "高速陶瓷轴承主轴", pct: 41.2 },
+          { name: "恒温螺旋水冷外罩", pct: 23.8 },
+          { name: "高槽满率定子绕组", pct: 16.5 },
+          { name: "零背隙摆头底座", pct: 11.4 },
+          { name: "断电紧急抱闸环 (冷门)", pct: 7.1 }
+        ],
+        inbox: [
+          { id: "i1", q: "这套主轴与进口竞品相比寿命和维保成本优势在哪？", cnt: 42, biz: "转化 3.8万/年 竞品扩库运维包", done: false },
+          { id: "i2", q: "旁边的自动换刀机械臂刀库能否一起拆解展示？", cnt: 31, biz: "转化二期新增 15 个 Mesh_ID 增购单", done: false },
+          { id: "i3", q: "车间瞬间断电时主轴紧急抱死响应需要几毫秒？", cnt: 19, biz: "人工核验补录官方参数切片", done: false }
+        ]
+      },
+      classified: {
+        pill: "涉密纯内网馆 · 物理离线 0 外网 · 季度巡检本地导月报",
+        visits: "2,180", delta: "↑142%", convert: "74.5%", duration: "3m 12s", threshold: "本地 ≥0.68",
+        secret: true,
+        anomalies: [
+          { id: "c1", mesh: "propulsion_core_01", title: "10s 换词重问率异常", cur: "15.6%", base: "3.1%", cause: "口音将内部代号读偏，ASR 热词未覆盖", action: "季度巡检导入 12 个内部代号热词权重", after: "2.4%", fixed: false },
+          { id: "c2", mesh: "thermal_shield_02", title: "5s 离场秒退率异常", cur: "21.0%", base: "5.8%", cause: "接待团节奏快，原 40s 长播报易被打断", action: "切为 15s VIP 精炼汇报模板", after: "5.5%", fixed: false }
+        ],
+        heat: [
+          { name: "核心推进总成", pct: 45.6 },
+          { name: "耐高温热防护层", pct: 24.1 },
+          { name: "伺服矢量作动机构", pct: 15.8 },
+          { name: "综合航电控制舱", pct: 9.2 },
+          { name: "底部减震对接环 (冷门)", pct: 5.3 }
+        ],
+        inbox: [
+          { id: "ci1", q: "新一代改进型号减重 12% 采用了哪些新工艺？", cnt: 36, biz: "季度巡检签约 4.5万/年 私有化扩库包", done: false },
+          { id: "ci2", q: "能否将测试台架联动动画接入纯内网大屏？", cnt: 24, biz: "转化二期私有化三维模块增购单", done: false }
+        ]
+      }
+    };
+
+    let hallKey = "industrial";
+    let isBudget100 = false;
+
+    function switchTab(t) {
+      ["diag", "biz", "sys"].forEach(k => {
+        document.getElementById("view-" + k).classList.toggle("hidden", k !== t);
+        const btn = document.getElementById("tab-" + k);
+        if (k === t) {
+          btn.className = "pb-3 font-semibold border-b-2 border-[var(--primary)] text-[var(--foreground)] transition";
+        } else {
+          btn.className = "pb-3 font-medium border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition";
+        }
+      });
+    }
+
+    function switchHall(k) {
+      hallKey = k;
+      isBudget100 = false;
+      document.getElementById("btnHallOnline").className = k === "industrial"
+        ? "px-3 py-1.5 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] transition"
+        : "px-3 py-1.5 rounded-lg font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition";
+      document.getElementById("btnHallSecret").className = k === "classified"
+        ? "px-3 py-1.5 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] transition"
+        : "px-3 py-1.5 rounded-lg font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition";
+      render();
+    }
+
+    function render() {
+      const d = DATA[hallKey];
+      document.getElementById("modePill").textContent = d.pill;
+      document.getElementById("kpiVisits").textContent = d.visits;
+      document.getElementById("kpiDelta").textContent = d.delta;
+      document.getElementById("kpiConvert").textContent = d.convert;
+      document.getElementById("kpiDuration").textContent = d.duration;
+      document.getElementById("kpiThreshold").textContent = d.threshold;
+
+      // 视图 1：隐式归因列表（干净单行层级）
+      document.getElementById("anomalyRows").innerHTML = d.anomalies.map(a => `
+        <div class="p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center gap-2 text-sm">
+              <span class="font-bold">${a.title}</span>
+              <code class="px-2 py-0.5 rounded bg-[var(--content)] text-xs font-mono text-[var(--muted-foreground)]">${a.mesh}</code>
+              ${a.fixed
+                ? `<span class="text-xs font-semibold text-emerald-500">已回落至 ${a.after} (基线 ${a.base})</span>`
+                : `<span class="text-xs font-semibold text-rose-500">当前 ${a.cur} · 基线 ${a.base}</span>`
+              }
+            </div>
+            <div class="text-xs text-[var(--muted-foreground)]">归因：${a.cause} → 策略：${a.action}</div>
+          </div>
+          <div class="shrink-0">
+            ${a.fixed
+              ? `<span class="px-3 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-500 text-xs font-semibold">✓ 已闭环</span>`
+              : `<button onclick="fixOne('${a.id}')" class="px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-90 transition">应用策略</button>`
+            }
+          </div>
+        </div>
+      `).join("");
+
+      // 视图 2：热力 + 商机
+      document.getElementById("heatRows").innerHTML = d.heat.map(h => `
+        <div class="space-y-1.5">
+          <div class="flex justify-between">
+            <span class="font-medium">${h.name}</span>
+            <span class="font-mono text-[var(--muted-foreground)]">${h.pct}%</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-[var(--content)] overflow-hidden">
+            <div class="h-full rounded-full bg-[var(--primary)]" style="width:${h.pct * 2}%;"></div>
+          </div>
+        </div>
+      `).join("");
+
+      const pending = d.inbox.filter(i => !i.done).length;
+      document.getElementById("pendingBadge").textContent = pending ? `待审 ${pending} 项` : "已全部审校";
+      document.getElementById("inboxRows").innerHTML = d.inbox.map(i => `
+        <div class="py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div class="space-y-1">
+            <div class="font-medium text-sm">${i.q}</div>
+            <div class="text-xs text-[var(--muted-foreground)]">月问 <strong class="text-[var(--foreground)]">${i.cnt} 次</strong> · <span class="text-emerald-500 font-medium">${i.biz}</span></div>
+          </div>
+          <div class="shrink-0">
+            ${i.done
+              ? `<span class="text-xs font-semibold text-emerald-500">✓ 已纳入二期清单</span>`
+              : `<button onclick="approveOne('${i.id}')" class="px-3 py-1.5 rounded-lg bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] text-xs font-semibold transition">人工盖章入库</button>`
+            }
+          </div>
+        </div>
+      `).join("");
+
+      // 视图 3：算力治理
+      if (d.secret) {
+        document.getElementById("btnBudgetSim").classList.add("hidden");
+        document.getElementById("edgePct").textContent = "100%";
+        document.getElementById("cloudPct").textContent = "0%";
+        document.getElementById("budgetVal").textContent = "¥0 (纯内网物理隔离)";
+        document.getElementById("budgetBar").style.width = "100%";
+        document.getElementById("budgetBar").className = "h-full bg-sky-500 transition-all";
+        document.getElementById("budgetDesc").textContent = "单卡 4090 全量本地推理 Qwen3-32B，0 字节外网流量。";
+        document.getElementById("netStatusRow").innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-400"></span>物理隔离离线';
+      } else {
+        document.getElementById("btnBudgetSim").classList.remove("hidden");
+        document.getElementById("netStatusRow").innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span>已连接 (3.5s熔断保护)';
+        renderBudget();
+      }
+    }
+
+    function renderBudget() {
+      if (isBudget100) {
+        document.getElementById("edgePct").textContent = "100%";
+        document.getElementById("cloudPct").textContent = "0%";
+        document.getElementById("budgetVal").textContent = "¥650 / ¥650 (100% 已软降级)";
+        document.getElementById("budgetBar").style.width = "100%";
+        document.getElementById("budgetBar").className = "h-full bg-amber-500 transition-all";
+        document.getElementById("budgetDesc").textContent = "已触发月度红线：无感软降级回本地 Qwen3-8B 模式，稳保 75%+ 运维毛利。";
+      } else {
+        document.getElementById("edgePct").textContent = "66.8%";
+        document.getElementById("cloudPct").textContent = "33.2%";
+        document.getElementById("budgetVal").textContent = "¥418 / ¥650 (64%)";
+        document.getElementById("budgetBar").style.width = "64%";
+        document.getElementById("budgetBar").className = "h-full bg-emerald-500 transition-all";
+        document.getElementById("budgetDesc").textContent = "80% 自动企微告警 · 100% 绝不报错黑屏，无感软降级回本地 Qwen3-8B 模式。";
+      }
+    }
+
+    function fixOne(id) {
+      const a = DATA[hallKey].anomalies.find(x => x.id === id);
+      if (a) a.fixed = true;
+      render();
+    }
+    function approveOne(id) {
+      const i = DATA[hallKey].inbox.find(x => x.id === id);
+      if (i) i.done = true;
+      render();
+    }
+    function toggleBudget() { isBudget100 = !isBudget100; renderBudget(); }
+
+    function openReport() {
+      const d = DATA[hallKey];
+      document.getElementById("modalBody").innerHTML = `
+        <p><strong class="text-[var(--foreground)]">一、月度展陈政绩：</strong>有效互动 ${d.visits} 人次（${d.delta}），平均驻留 ${d.duration}，零幻觉合规率 100%。</p>
+        <p><strong class="text-[var(--foreground)]">二、高频未命中需求与二期建议：</strong><br/>${d.inbox.map(x => `• ${x.q}（${x.cnt}次）→ ${x.biz}`).join("<br/>")}</p>
+        <p><strong class="text-[var(--foreground)]">三、交付方式：</strong>${d.secret ? "涉密内网本地生成，季度上门巡检协助导出与热更。" : "云端脱敏汇总，续签年度扩库包后 24h 内热更上线。"}</p>
+      `;
+      document.getElementById("modalMask").classList.remove("hidden");
+    }
+    function closeReport() { document.getElementById("modalMask").classList.add("hidden"); }
+
+    render();
+  </script>
+</body>
+</html>

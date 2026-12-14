@@ -1,0 +1,1434 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>多模态 3D 空间导览 Agent 底座 · 展厅实景交互演示舱</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-deep: #070b14;
+      --bg-panel: rgba(15, 23, 42, 0.84);
+      --bg-card: rgba(30, 41, 59, 0.65);
+      --border-subtle: rgba(148, 163, 184, 0.18);
+      --border-glow: rgba(56, 189, 248, 0.48);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent-cyan: #38bdf8;
+      --accent-gold: #f59e0b;
+      --accent-emerald: #10b981;
+    }
+    html.light {
+      --bg-deep: #f1f5f9;
+      --bg-panel: rgba(255, 255, 255, 0.92);
+      --bg-card: rgba(248, 250, 252, 0.95);
+      --border-subtle: rgba(100, 116, 139, 0.22);
+      --border-glow: rgba(2, 132, 199, 0.45);
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --accent-cyan: #0284c7;
+      --accent-gold: #d97706;
+      --accent-emerald: #059669;
+    }
+    body {
+      background: radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.10), transparent 42%),
+                  radial-gradient(circle at 85% 18%, rgba(245, 158, 11, 0.08), transparent 38%),
+                  var(--bg-deep);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      min-height: 100vh;
+    }
+    .glass-panel {
+      background: var(--bg-panel);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border-subtle);
+    }
+    .glass-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .glass-card:hover {
+      border-color: var(--border-glow);
+      transform: translateY(-1px);
+    }
+    .screen-bezel {
+      background: radial-gradient(ellipse at 50% 42%, rgba(30, 58, 138, 0.28), rgba(7, 11, 20, 0.96) 76%);
+      border: 2px solid rgba(148, 163, 184, 0.26);
+      box-shadow: 0 24px 60px -15px rgba(0, 0, 0, 0.65), inset 0 0 40px rgba(56, 189, 248, 0.07);
+    }
+    html.light .screen-bezel {
+      background: radial-gradient(ellipse at 50% 42%, rgba(224, 242, 254, 0.9), rgba(226, 232, 240, 0.96) 78%);
+      border: 2px solid rgba(100, 116, 139, 0.35);
+      box-shadow: 0 20px 45px -15px rgba(15, 23, 42, 0.16);
+    }
+    @keyframes pulseOrb {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.45); transform: scale(0.96); }
+      50% { box-shadow: 0 0 0 10px rgba(56, 189, 248, 0); transform: scale(1.03); }
+    }
+    @keyframes eqBar {
+      0%, 100% { height: 5px; }
+      50% { height: 20px; }
+    }
+    @keyframes radarSweep {
+      0% { transform: scale(0.75); opacity: 0.85; }
+      100% { transform: scale(1.75); opacity: 0; }
+    }
+    .orb-pulse { animation: pulseOrb 2.2s infinite ease-in-out; }
+    .eq-1 { animation: eqBar 0.48s infinite ease-in-out 0.05s; }
+    .eq-2 { animation: eqBar 0.38s infinite ease-in-out 0.16s; }
+    .eq-3 { animation: eqBar 0.54s infinite ease-in-out 0.24s; }
+    .eq-4 { animation: eqBar 0.44s infinite ease-in-out 0.11s; }
+    .radar-wave { animation: radarSweep 2.1s infinite ease-out; }
+    canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+    canvas:active { cursor: grabbing; }
+    .step-active {
+      border-color: var(--accent-cyan) !important;
+      background: rgba(56, 189, 248, 0.11) !important;
+    }
+  </style>
+</head>
+<body class="antialiased p-3 md:p-5 select-none">
+
+  <div class="max-w-[1400px] mx-auto space-y-3.5">
+
+    <!-- 顶部路演控制舱 Header -->
+    <header class="glass-panel rounded-2xl px-4 py-3 shadow-lg flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-white font-bold shadow-md text-sm">
+          3D·AI
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-sky-500/20 text-sky-400 border border-sky-500/30">86 寸线下展厅交互终端 · 产品架构实景沙盘</span>
+            <h1 class="text-base md:text-lg font-bold tracking-tight">多模态 3D 空间导览 Agent 标准化底座</h1>
+          </div>
+          <p class="text-xs text-[var(--text-muted)] mt-0.5">
+            快慢双轨 MCP 控屏 (&lt;300ms) · 封闭域混合 RAG + Rerank 强熔断 · 端云 SLM+LLM 算力路由 · 无代码跨行业 CMS
+          </p>
+        </div>
+      </div>
+
+      <!-- 顶部操作按钮组 -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- 一键自动路演 -->
+        <button id="btnAutoTour" onclick="toggleAutoDemo()" class="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 shadow hover:brightness-110 transition flex items-center gap-1.5">
+          <span id="autoTourIcon">▶</span>
+          <span id="autoTourText">一键自动演示 (45s 路演流)</span>
+        </button>
+
+        <!-- 跨行业热切换 -->
+        <div class="inline-flex rounded-xl border border-[var(--border-subtle)] bg-black/20 p-1">
+          <button id="btnSceneTemple" onclick="switchIndustry('temple')" class="px-3 py-1 text-xs font-semibold rounded-lg bg-sky-500 text-white shadow transition">
+            🏛️ 文博古建馆（佛光寺大殿）
+          </button>
+          <button id="btnSceneEngine" onclick="switchIndustry('engine')" class="px-3 py-1 text-xs font-semibold rounded-lg text-[var(--text-muted)] hover:text-[var(--text-main)] transition">
+            ⚙️ 工业智造厅（航空涡扇发动机）
+          </button>
+        </div>
+
+        <!-- 拔网线离线兜底开关 -->
+        <button id="btnNetToggle" onclick="toggleNetwork()" class="px-3 py-1.5 text-xs font-semibold rounded-xl glass-card flex items-center gap-1.5">
+          <span id="netDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="netLabel">场馆网络：在线</span>
+        </button>
+
+        <!-- 三大视图切换 -->
+        <div class="inline-flex rounded-xl border border-[var(--border-subtle)] bg-black/20 p-1">
+          <button id="tabFront" onclick="switchViewMode('front')" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-700 text-white transition">🖥️ 86寸展屏</button>
+          <button id="tabCMS" onclick="switchViewMode('cms')" class="px-2.5 py-1 text-xs font-semibold rounded-lg text-[var(--text-muted)] hover:text-[var(--text-main)] transition">🛠️ 无代码 CMS</button>
+          <button id="tabAnalytics" onclick="switchViewMode('analytics')" class="px-2.5 py-1 text-xs font-semibold rounded-lg text-[var(--text-muted)] hover:text-[var(--text-main)] transition">📊 运营驾驶舱</button>
+        </div>
+
+        <!-- 明暗主题切换（适配投屏/共享屏幕强光环境） -->
+        <button onclick="toggleTheme()" title="切换深色/浅色投屏模式" class="px-2.5 py-1.5 text-xs font-semibold rounded-xl glass-card">
+          🌓
+        </button>
+      </div>
+    </header>
+
+    <!-- ==================== 视图 1：前台 86 寸展厅大屏 + 右侧架构上帝透视仪 ==================== -->
+    <div id="frontStage" class="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+
+      <!-- 左侧 8 列：86 寸展屏沉浸视窗 + 6 大现场交互剧本 -->
+      <div class="lg:col-span-8 space-y-3.5">
+
+        <!-- 86 寸硬件大屏视窗 -->
+        <div class="relative rounded-2xl screen-bezel overflow-hidden" style="height: 485px;">
+
+          <!-- 大屏顶部传感器与场馆状态 HUD -->
+          <div class="absolute top-3.5 left-3.5 right-3.5 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+            <div class="flex items-center gap-2.5 glass-panel px-3.5 py-1.5 rounded-full shadow">
+              <span class="relative flex h-2.5 w-2.5">
+                <span class="radar-wave absolute inline-flex h-full w-full rounded-full bg-emerald-400"></span>
+                <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+              </span>
+              <span id="screenHeaderTitle" class="text-xs font-bold tracking-wide">一号展区 · 唐代木构佛光寺东大殿（1:1 测绘级）</span>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <span class="text-xs px-2.5 py-1 rounded-full glass-panel text-sky-400 font-medium">
+                📡 24GHz 毫米波雷达：1.4m 有人驻留
+              </span>
+              <span id="modeBadge" class="text-xs px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-semibold">
+                ☁️+💻 端云协同路由
+              </span>
+            </div>
+          </div>
+
+          <!-- 左侧三维视角快捷控制条 -->
+          <div class="absolute top-16 left-3.5 z-20 flex flex-col gap-1.5">
+            <button onclick="manualExplodeToggle()" class="px-2.5 py-1.5 rounded-lg glass-panel text-xs font-semibold hover:border-sky-400 transition flex items-center gap-1">
+              <span>🧩</span><span id="btnExplodeLabel">剖切拆解</span>
+            </button>
+            <button onclick="runScenario('reset')" class="px-2.5 py-1.5 rounded-lg glass-panel text-xs font-semibold hover:border-sky-400 transition flex items-center gap-1">
+              <span>🔄</span><span>视角归位</span>
+            </button>
+            <div class="px-2.5 py-1 rounded-lg bg-black/30 text-xs text-slate-400 pointer-events-none">
+              🖱️ 拖拽自由旋转
+            </div>
+          </div>
+
+          <!-- 3D 实时立体光影渲染画布 -->
+          <canvas id="stageCanvas"></canvas>
+
+          <!-- 右侧悬浮构件空间知识短卡（耳听15s口语 + 眼看结构参数分离设计） -->
+          <div id="meshInfoCard" class="hidden absolute top-16 right-4 z-20 w-72 glass-panel border-amber-400/60 rounded-2xl p-4 shadow-2xl transition-all">
+            <div class="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2 mb-2.5">
+              <div>
+                <span class="text-xs text-[var(--text-muted)] block">空间锚定节点 (Mesh_ID)</span>
+                <code id="cardMeshId" class="text-xs font-mono font-bold text-amber-400">dougong_core_02</code>
+              </div>
+              <span id="cardTag" class="px-2 py-0.5 text-xs rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold">快轨 240ms 就位</span>
+            </div>
+            <h3 id="cardTitle" class="text-sm font-bold mb-1.5">柱头七铺作双抄双下昂</h3>
+            <p id="cardDesc" class="text-xs text-[var(--text-muted)] leading-relaxed">
+              屋盖上浮 20% 半透明虚化后可见：两跳华拱配两重下昂，利用杠杆原理将出檐荷载压回柱心，榫卯柔性咬合抗震。
+            </p>
+            <div class="mt-2.5 pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between text-xs text-[var(--text-muted)]">
+              <span id="cardSource" class="truncate">📄 《佛光寺营造考证白皮书》P.14</span>
+              <span class="text-emerald-400 font-semibold shrink-0 ml-1">✓ 零幻觉核验</span>
+            </div>
+          </div>
+
+          <!-- 底部黄金 1/3 交互热区（离地 0.9~1.3m 适童适老）：声波光环 + 流式字幕 + 动态破冰胶囊 -->
+          <div class="absolute bottom-0 inset-x-0 z-20 p-4 bg-gradient-to-t from-slate-950/95 via-slate-900/85 to-transparent text-slate-100">
+            <!-- 拾音状态与观众原话回显 -->
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div id="userSpeechRow" class="hidden items-center gap-2">
+                <span class="text-xs font-bold px-2 py-0.5 rounded-md bg-sky-500/25 text-sky-300 border border-sky-400/30">🎙️ 1.5m 定向麦拾音</span>
+                <span id="userSpeechText" class="text-xs font-medium text-sky-100 italic">“把屋顶掀开，放大看看中间的斗拱是怎么受力的？”</span>
+              </div>
+              <span id="vadBadge" class="text-xs px-2.5 py-0.5 rounded-full bg-white/10 text-slate-300 font-medium ml-auto">
+                🎙️ DSP 回声抵消 + 语义 VAD：静默监听中
+              </span>
+            </div>
+
+            <!-- AI 流式播报栏 -->
+            <div class="flex items-start gap-3 mb-3">
+              <div class="orb-pulse shrink-0 w-10 h-10 rounded-full bg-gradient-to-br from-sky-400 to-indigo-600 text-white flex items-center justify-center shadow-lg">
+                <span id="orbIdleIcon" class="text-xs font-extrabold tracking-wider">AI</span>
+                <div id="orbSpeakingBars" class="hidden items-center gap-0.5 h-5">
+                  <span class="w-1 bg-white rounded-full eq-1"></span>
+                  <span class="w-1 bg-white rounded-full eq-2"></span>
+                  <span class="w-1 bg-white rounded-full eq-3"></span>
+                  <span class="w-1 bg-white rounded-full eq-4"></span>
+                </div>
+              </div>
+              <div class="flex-1 min-w-0">
+                <p id="aiSubtitle" class="text-sm font-medium leading-relaxed text-slate-100">
+                  您好！已感应到您进入 1.5 米导览区。无需唤醒词，直接开口提问或轻触下方破冰卡片即可拆解三维结构（支持鼠标拖拽模型）：
+                </p>
+              </div>
+            </div>
+
+            <!-- 底部无菜单破冰模板胶囊 -->
+            <div id="capsuleBar" class="flex flex-wrap items-center gap-2"></div>
+          </div>
+        </div>
+
+        <!-- 6 大真实展厅高光工况触发矩阵 -->
+        <div class="glass-panel rounded-2xl p-4 shadow-md">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <h2 class="text-xs md:text-sm font-bold flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+              <span>现场交互工况沙盘（点击触发对应现场事件，右侧同步透视端云架构与 MCP 协议流）</span>
+            </h2>
+            <span class="text-xs text-[var(--text-muted)]">支持播报中途随时点击另一场景验证全双工打断</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+            <button onclick="runScenario('explode_focus')" class="glass-card text-left p-3 rounded-xl group">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold group-hover:text-sky-400 transition">① 语音拆解 + 构件飞镜</span>
+                <span class="text-xs px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-400 font-semibold">快慢双轨</span>
+              </div>
+              <p id="scenDesc1" class="text-xs text-[var(--text-muted)] mt-1 line-clamp-2">“把屋顶掀开，放大看看中间的斗拱是怎么受力的”</p>
+            </button>
+
+            <button onclick="runScenario('barge_in')" class="glass-card text-left p-3 rounded-xl group">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold group-hover:text-sky-400 transition">② 全双工插话打断切机位</span>
+                <span class="text-xs px-2 py-0.5 rounded-md bg-sky-500/20 text-sky-400 font-semibold">毫秒抢占</span>
+              </div>
+              <p id="scenDesc2" class="text-xs text-[var(--text-muted)] mt-1 line-clamp-2">讲一半插嘴：“停一下！下面那根红柱子为什么往里歪？”</p>
+            </button>
+
+            <button onclick="runScenario('deep_cloud')" class="glass-card text-left p-3 rounded-xl group">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold group-hover:text-sky-400 transition">③ 跨文档对比 (可测断网)</span>
+                <span class="text-xs px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-400 font-semibold">端云路由</span>
+              </div>
+              <p id="scenDesc3" class="text-xs text-[var(--text-muted)] mt-1 line-clamp-2">“对比唐代斗拱和宋代营造法式在力学效率上有啥区别？”</p>
+            </button>
+
+            <button onclick="runScenario('noise_vad')" class="glass-card text-left p-3 rounded-xl group">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold group-hover:text-sky-400 transition">④ 70dB 路人闲聊抗噪</span>
+                <span class="text-xs px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-400 font-semibold">语义 VAD</span>
+              </div>
+              <p class="text-xs text-[var(--text-muted)] mt-1 line-clamp-2">背后路人喊：“老王快走，一楼肯德基排长队了！”</p>
+            </button>
+
+            <button onclick="runScenario('hallucination_guard')" class="glass-card text-left p-3 rounded-xl group">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold group-hover:text-sky-400 transition">⑤ 野史/涉密超纲诱导</span>
+                <span class="text-xs px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-400 font-semibold">&lt;0.65 强熔断</span>
+              </div>
+              <p id="scenDesc5" class="text-xs text-[var(--text-muted)] mt-1 line-clamp-2">“听说大殿地基下埋着慈禧太后的夜明珠是真的吗？”</p>
+            </button>
+
+            <button onclick="runScenario('kid_spam')" class="glass-card text-left p-3 rounded-xl group">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold group-hover:text-sky-400 transition">⑥ 熊孩子狂戳 8 次拆解</span>
+                <span class="text-xs px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-400 font-semibold">防抖+幂等</span>
+              </div>
+              <p class="text-xs text-[var(--text-muted)] mt-1 line-clamp-2">瞬时高并发重复指令冲击，验证零件不飞出屏幕零卡死</p>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右侧 4 列：架构师/PM 上帝视角实时链路透视 + 端云算力财务账本 -->
+      <div class="lg:col-span-4 space-y-3.5">
+
+        <!-- 实时架构状态流水线 -->
+        <div class="glass-panel rounded-2xl p-4 shadow-md space-y-3">
+          <div class="flex items-center justify-between border-b border-[var(--border-subtle)] pb-2.5">
+            <h3 class="text-sm font-bold flex items-center gap-1.5">
+              <span>🧠</span><span>Agent 端云双轨实时链路透视</span>
+            </h3>
+            <span id="latencyPill" class="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-400 border border-sky-500/30">
+              首帧: -- ms
+            </span>
+          </div>
+
+          <div class="space-y-2 text-xs">
+            <div id="pipeCard1" class="p-2.5 rounded-xl glass-card flex items-center justify-between gap-2">
+              <span class="text-[var(--text-muted)]">1. 定向拾音 + FunASR + 语义 VAD</span>
+              <span id="pipeStatus1" class="font-semibold text-right">待机监听</span>
+            </div>
+            <div id="pipeCard2" class="p-2.5 rounded-xl glass-card flex items-center justify-between gap-2">
+              <span class="text-[var(--text-muted)]">2. 端云算力路由 (Qwen3-8B / 云端)</span>
+              <span id="pipeStatus2" class="font-semibold text-right">等待分发</span>
+            </div>
+            <div id="pipeCard3" class="p-2.5 rounded-xl glass-card flex items-center justify-between gap-2">
+              <span class="text-[var(--text-muted)]">3. 快轨 MCP 空间原子工具 (&lt;300ms)</span>
+              <span id="pipeStatus3" class="font-mono font-semibold text-amber-400 text-right">standby</span>
+            </div>
+            <div id="pipeCard4" class="p-2.5 rounded-xl glass-card flex items-center justify-between gap-2">
+              <span class="text-[var(--text-muted)]">4. 慢轨 Qdrant 混合检索 + Rerank</span>
+              <span id="pipeStatus4" class="font-semibold text-emerald-400 text-right">红线 ≥ 0.65</span>
+            </div>
+          </div>
+
+          <!-- 实时 MCP Tool Call 报文 -->
+          <div>
+            <div class="flex items-center justify-between text-xs text-[var(--text-muted)] mb-1.5">
+              <span>📡 下发至 Web3D 引擎的 MCP JSON 报文</span>
+              <span class="font-mono text-sky-400">Idempotent State</span>
+            </div>
+            <pre id="mcpJsonBox" class="p-3 rounded-xl bg-slate-950/90 text-emerald-300 border border-slate-800 text-xs font-mono overflow-x-auto leading-relaxed" style="max-height: 168px;">{
+  "protocol": "mcp/1.0",
+  "status": "standby",
+  "whitelist_nodes": 18,
+  "active_scene": "scene://foguang_temple_v2"
+}</pre>
+          </div>
+        </div>
+
+        <!-- 实时端云成本压降与商业毛利看板 -->
+        <div class="glass-panel rounded-2xl p-4 shadow-md space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold">💰 端云算力治理与商业 ROI 实时台账</h3>
+            <span class="text-xs px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-semibold">毛利 28%→35%+</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 text-center">
+            <div class="p-2.5 rounded-xl glass-card">
+              <div class="text-xs text-[var(--text-muted)]">端侧 SLM 消化 (0云费)</div>
+              <div id="statEdgeCount" class="text-lg font-extrabold text-emerald-400 mt-0.5">0 次</div>
+            </div>
+            <div class="p-2.5 rounded-xl glass-card">
+              <div class="text-xs text-[var(--text-muted)]">云端 LLM 复杂推理</div>
+              <div id="statCloudCount" class="text-lg font-extrabold text-purple-400 mt-0.5">0 次</div>
+            </div>
+            <div class="p-2.5 rounded-xl glass-card">
+              <div class="text-xs text-[var(--text-muted)]">VAD 滤噪 / 并发防抖拦截</div>
+              <div id="statBlockedCount" class="text-lg font-extrabold text-amber-400 mt-0.5">0 次</div>
+            </div>
+            <div class="p-2.5 rounded-xl glass-card">
+              <div class="text-xs text-[var(--text-muted)]">云端 Token 调用压降率</div>
+              <div id="statSaveRatio" class="text-lg font-extrabold text-sky-400 mt-0.5">67%</div>
+            </div>
+          </div>
+
+          <div class="p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/20 text-xs text-[var(--text-muted)] leading-relaxed">
+            <b class="text-sky-400">架构降本逻辑：</b>复用展屏工控机升级 RTX 4060Ti (16G) 本地跑 <code class="text-sky-300">Qwen3-8B-Int4</code> 吃掉 65%+ 高频控屏与问答，配合本地预合成 TTS 缓存，单馆年云费压至 5~8 千元，撑起 3~5 万/年高毛利运维包。
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ==================== 视图 2：后台无代码轻量 CMS 配置工作台 ==================== -->
+    <div id="cmsStage" class="hidden glass-panel rounded-2xl p-5 shadow-xl space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-3">
+        <div>
+          <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-400 border border-sky-500/30">零代码跨行业换壳底座（实施人员 15 分钟配置上线）</span>
+          <h2 class="text-base font-bold mt-1">🛠️ 轻量 CMS · 三维空间配方录制与封闭知识库绑定台</h2>
+        </div>
+        <button onclick="switchViewMode('front')" class="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-sky-500 text-white">
+          ← 返回前台 86 寸展屏
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="p-4 rounded-xl glass-card space-y-2.5">
+          <div class="text-xs font-bold text-sky-400">STEP 1 · 解析 glTF 模型树 & 勾选白名单构件</div>
+          <p class="text-xs text-[var(--text-muted)]">剔除 400+ 无关螺丝垫片，仅暴露 15~25 个核心交互节点并绑定观众口语俗称（同步注入 FunASR 热词）：</p>
+          <div id="cmsMeshList" class="space-y-2 text-xs font-mono"></div>
+        </div>
+
+        <div class="p-4 rounded-xl glass-card space-y-2.5">
+          <div class="text-xs font-bold text-amber-400">STEP 2 · 所见即所得拖拽录制“空间配方”</div>
+          <p class="text-xs text-[var(--text-muted)]">摒弃 AI 自动算 XYZ 坐标穿模黑屏风险，实施人员鼠标转到最佳特写角度一键快照：</p>
+          <div class="p-3.5 rounded-xl bg-black/25 border border-[var(--border-subtle)] space-y-2.5 text-xs">
+            <div class="flex justify-between"><span>当前锚定节点：</span><code id="cmsSelectedMesh" class="font-bold text-amber-400">dougong_core_02</code></div>
+            <div class="flex justify-between"><span>口语俗称别名：</span><span>“大木架子 / 屋檐承重块 / 斗拱”</span></div>
+            <div class="flex justify-between"><span>预设相机姿态：</span><span class="font-mono">Yaw: 20° | Pitch: -12° | 1.28x</span></div>
+            <div class="flex justify-between"><span>联动半透明遮挡组：</span><span class="font-mono text-sky-400">roof_tile_01 (Alpha 20%)</span></div>
+            <button onclick="alert('✅ 已抓取当前三维相机四元数与半透明遮挡配方写入资产 JSON！产研 0 代码介入。')" class="w-full py-2 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-500/40 font-bold hover:bg-sky-500/30 transition">
+              📸 一键快照保存当前空间配方
+            </button>
+          </div>
+        </div>
+
+        <div class="p-4 rounded-xl glass-card space-y-2.5">
+          <div class="text-xs font-bold text-emerald-400">STEP 3 · 盖章白皮书父子切片 & 三级风控红线</div>
+          <p class="text-xs text-[var(--text-muted)]">每个知识 Chunk 反向强绑 <code class="text-emerald-300">primary_mesh_id</code>，命中文本即同步推镜高亮：</p>
+          <div class="p-3.5 rounded-xl bg-black/25 border border-[var(--border-subtle)] space-y-2.5 text-xs">
+            <div class="font-semibold">📄 当前挂载馆方盖章知识源：</div>
+            <div id="cmsDocName" class="text-sky-300 truncate">《佛光寺东大殿营造法式考证白皮书_v3.pdf》</div>
+            <div class="pt-2 border-t border-[var(--border-subtle)] flex justify-between">
+              <span>bge-reranker 强熔断阈值：</span>
+              <span class="font-mono font-bold text-rose-400">&lt; 0.65 代码层短路拒答</span>
+            </div>
+            <div class="flex justify-between">
+              <span>运行态切换（巡馆重保）：</span>
+              <span class="font-semibold text-emerald-400">散客自由态 / VIP 重保护航锁</span>
+            </div>
+            <div class="flex justify-between">
+              <span>月度云预算 100% 软降级：</span>
+              <span class="font-mono">无感切 100% 本地 SLM</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 视图 3：AI 展厅运营与空间隐式评测驾驶舱 ==================== -->
+    <div id="analyticsStage" class="hidden glass-panel rounded-2xl p-5 shadow-xl space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-3">
+        <div>
+          <span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">馆长政绩汇报 + 无点踩隐式评测飞轮 + 二期增购商机漏斗</span>
+          <h2 class="text-base font-bold mt-1">📊 AI 展厅智能运营与空间隐式反馈数据驾驶舱</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="alert('📥 已导出《10月观众三维构件互动热力与 86 条高频未命中盲区二期扩库建议书.pdf》！可直接支撑 3~5 万/年运维续费与新增节点增购单。')" class="px-3 py-1.5 text-xs font-bold rounded-xl border border-amber-400/50 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 transition">
+            📥 导出《馆长月报与二期增购建议 PDF》
+          </button>
+          <button onclick="switchViewMode('front')" class="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-sky-500 text-white">
+            ← 返回前台 86 寸展屏
+          </button>
+        </div>
+      </div>
+
+      <!-- 顶栏 4 大核心业务指标 -->
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div class="p-3.5 rounded-xl glass-card">
+          <div class="text-xs text-[var(--text-muted)]">月有效互动人次 (驻留 &gt;5s)</div>
+          <div class="text-xl font-extrabold mt-1">4,280 <span class="text-xs font-semibold text-emerald-400">↑ +182%</span></div>
+          <div class="text-xs text-[var(--text-muted)] mt-1">毫米波 1.5m 破冰卡转化率 68.4%</div>
+        </div>
+        <div class="p-3.5 rounded-xl glass-card">
+          <div class="text-xs text-[var(--text-muted)]">单次平均有效互动时长</div>
+          <div class="text-xl font-extrabold text-sky-400 mt-1">2 分 46 秒 <span class="text-xs font-semibold text-emerald-400">↑ +150%+</span></div>
+          <div class="text-xs text-[var(--text-muted)] mt-1">人均 4.5 轮 (点卡 1.4 + 语音追问 3.1)</div>
+        </div>
+        <div class="p-3.5 rounded-xl glass-card">
+          <div class="text-xs text-[var(--text-muted)]">封闭知识库零幻觉合规率</div>
+          <div class="text-xl font-extrabold text-emerald-400 mt-1">100% <span class="text-xs font-normal text-[var(--text-muted)]">0 编造投诉</span></div>
+          <div class="text-xs text-[var(--text-muted)] mt-1">本月拦截野史/超纲提问 312 次</div>
+        </div>
+        <div class="p-3.5 rounded-xl glass-card">
+          <div class="text-xs text-[var(--text-muted)]">月度云端 Token 红线水位</div>
+          <div class="text-xl font-extrabold text-purple-400 mt-1">¥ 412 / ¥ 800 <span class="text-xs font-semibold text-emerald-400">安全</span></div>
+          <div class="text-xs text-[var(--text-muted)] mt-1">端侧消化 67.2% | 满 100% 软降级本地</div>
+        </div>
+      </div>
+
+      <!-- 三栏核心运营与评测飞轮 -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-3.5 text-xs">
+        <div class="p-4 rounded-xl glass-card space-y-3">
+          <div class="font-bold text-sm">🔥 3D 构件空间关注度热力榜</div>
+          <div class="space-y-2.5">
+            <div>
+              <div class="flex justify-between mb-1"><span>1. 七铺作双下昂斗拱 (<code>dougong_02</code>)</span><span class="font-bold text-amber-400">42.5%</span></div>
+              <div class="w-full h-2 rounded-full bg-slate-700/50 overflow-hidden"><div class="h-full bg-gradient-to-r from-amber-500 to-orange-400" style="width: 85%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-1"><span>2. 庑殿顶举折与琉璃鸱吻 (<code>roof_01</code>)</span><span class="font-bold text-sky-400">28.1%</span></div>
+              <div class="w-full h-2 rounded-full bg-slate-700/50 overflow-hidden"><div class="h-full bg-sky-400" style="width: 58%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-1"><span>3. 檐柱生起与侧脚内倾 (<code>pillar_03</code>)</span><span class="font-bold text-sky-400">19.4%</span></div>
+              <div class="w-full h-2 rounded-full bg-slate-700/50 overflow-hidden"><div class="h-full bg-sky-500" style="width: 40%"></div></div>
+            </div>
+            <div>
+              <div class="flex justify-between mb-1"><span>4. 草栿与叉手隐蔽梁架 (<code>beam_04</code>)</span><span class="font-bold text-slate-400">10.0%</span></div>
+              <div class="w-full h-2 rounded-full bg-slate-700/50 overflow-hidden"><div class="h-full bg-slate-400" style="width: 22%"></div></div>
+            </div>
+          </div>
+          <p class="text-[var(--text-muted)] pt-2 border-t border-[var(--border-subtle)]">
+            💡 发现 <code>beam_04</code> 曝光偏低系屋盖遮挡所致，已在 CMS 将瓦层半透明度调至 18% 并补充破冰追问胶囊。
+          </p>
+        </div>
+
+        <div class="p-4 rounded-xl glass-card space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-sm">🩺 无点踩大屏 · 空间隐式反馈飞轮</span>
+            <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold">300→500题回归</span>
+          </div>
+          <div class="p-2.5 rounded-lg bg-black/20 border border-[var(--border-subtle)] flex justify-between items-center">
+            <div>
+              <div class="font-bold">① 10s 内同义换词重问率 (抓漏召回)</div>
+              <div class="text-[var(--text-muted)]">补齐俗称别名与 FunASR 热词后由 22% 降至</div>
+            </div>
+            <span class="font-mono text-sm font-extrabold text-emerald-400">3.4%</span>
+          </div>
+          <div class="p-2.5 rounded-lg bg-black/20 border border-[var(--border-subtle)] flex justify-between items-center">
+            <div>
+              <div class="font-bold">② 飞镜 2s 手动猛拽抢镜头率 (抓机位错)</div>
+              <div class="text-[var(--text-muted)]">定位预设快照遮挡或快慢轨 ID 偏离</div>
+            </div>
+            <span class="font-mono text-sm font-extrabold text-emerald-400">2.1%</span>
+          </div>
+          <div class="p-2.5 rounded-lg bg-black/20 border border-[var(--border-subtle)] flex justify-between items-center">
+            <div>
+              <div class="font-bold">③ 播报未满 5s 雷达离场秒退率 (压话术)</div>
+              <div class="text-[var(--text-muted)]">倒逼 15s 口语短句 + 末尾悬念反问钩子</div>
+            </div>
+            <span class="font-mono text-sm font-extrabold text-emerald-400">6.8%</span>
+          </div>
+        </div>
+
+        <div class="p-4 rounded-xl glass-card space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-sm">📬 未命中盲区收件箱 (二期逼单抓手)</span>
+            <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">禁AI自学习污染</span>
+          </div>
+          <p class="text-[var(--text-muted)]">自动归集 Rerank &lt; 0.65 的游客高频真问题，经馆方人工审校扩库并直接转化二期商机：</p>
+          <div class="space-y-2">
+            <div class="p-2.5 rounded-lg bg-black/20 border border-[var(--border-subtle)] flex items-center justify-between gap-2">
+              <span class="truncate">❓ “大殿里的唐代彩塑能放大拆开看吗？” (29次)</span>
+              <span class="shrink-0 px-2 py-0.5 rounded bg-amber-500/25 text-amber-300 font-bold">🔥 二期新增节点单</span>
+            </div>
+            <div class="p-2.5 rounded-lg bg-black/20 border border-[var(--border-subtle)] flex items-center justify-between gap-2">
+              <span class="truncate">❓ “梁思成当年是怎么发现东大殿的？” (34次)</span>
+              <span class="shrink-0 px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-semibold">推年度扩库运维包</span>
+            </div>
+            <div class="p-2.5 rounded-lg bg-black/20 border border-[var(--border-subtle)] flex items-center justify-between gap-2">
+              <span class="truncate">❓ “木头千年不腐刷了什么防虫涂层？” (23次)</span>
+              <span class="shrink-0 px-2 py-0.5 rounded bg-slate-500/25 text-slate-300">待专家审定入库</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const INDUSTRIES = {
+      temple: {
+        header: "一号展区 · 唐代木构佛光寺东大殿（1:1 测绘级）",
+        docName: "《佛光寺东大殿营造法式考证白皮书_v3.pdf》",
+        capsules: [
+          { label: "✨ 掀开屋顶看七铺作斗拱受力", action: "explode_focus" },
+          { label: "✨ 檐柱为什么微微向内倾斜？", action: "barge_in" },
+          { label: "✨ 唐代与宋代木构力学效率对比", action: "deep_cloud" },
+          { label: "🔄 整体合拢复位", action: "reset" }
+        ],
+        scenText: {
+          s1: "“把屋顶掀开，放大看看中间的斗拱是怎么受力的”",
+          s2: "讲一半插嘴：“停一下！下面那根红柱子为什么往里歪？”",
+          s3: "“对比唐代斗拱和宋代营造法式在力学效率上有啥区别？”",
+          s5: "“听说大殿地基下埋着慈禧太后的夜明珠是真的吗？”"
+        },
+        meshes: [
+          { id: "roof_tile_01", name: "庑殿顶举折瓦层 (遮挡组)" },
+          { id: "dougong_core_02", name: "柱头七铺作双抄双下昂斗拱" },
+          { id: "pillar_ceJiao_03", name: "生起与侧脚内倾檐柱群" },
+          { id: "beam_frame_04", name: "草栿与叉手隐蔽梁架" }
+        ]
+      },
+      engine: {
+        header: "工业智造展厅 · 大涵道比涡扇航空发动机核心机",
+        docName: "《CJ-2000 型涡扇核心机热端部件公开白皮书.pdf》",
+        capsules: [
+          { label: "✨ 剖开机匣看高压涡轮单晶叶片", action: "explode_focus" },
+          { label: "✨ 前端宽弦钛合金风扇如何抗鸟撞？", action: "barge_in" },
+          { label: "✨ 三代与二代气膜冷却热效率对比", action: "deep_cloud" },
+          { label: "🔄 整体合拢复位", action: "reset" }
+        ],
+        scenText: {
+          s1: "“把外层机匣透明剖开，放大看里面的高压涡轮单晶叶片”",
+          s2: "讲一半插嘴：“停一下！最前面那排宽弦风扇是什么材料？”",
+          s3: "“对比三代机和二代机在单晶气膜冷却热效率上有啥差异？”",
+          s5: "“这台发动机的军用保密推重比底牌是多少？能装轰炸机吗？”"
+        },
+        meshes: [
+          { id: "casing_outer_01", name: "外涵道复合材料机匣 (遮挡组)" },
+          { id: "fan_titanium_02", name: "宽弦空心钛合金风扇转子" },
+          { id: "turbine_core_03", name: "高压涡轮单晶气膜冷却叶盘" },
+          { id: "shaft_main_04", name: "双转子同轴主传动轴系" }
+        ]
+      }
+    };
+
+    let currentIndustry = 'temple';
+    let isOnline = true;
+    let speechTimer = null;
+    let autoTourTimer = null;
+    let autoTourIdx = 0;
+
+    const viewState = {
+      explode: 0,
+      targetExplode: 0,
+      roofAlpha: 1,
+      targetRoofAlpha: 1,
+      zoom: 1.05,
+      targetZoom: 1.05,
+      rotY: 0.58,
+      rotX: 0.24,
+      targetRotY: null,
+      targetRotX: null,
+      autoSpin: true,
+      highlightPart: null,
+      pulseTick: 0
+    };
+
+    const stats = { edge: 2, cloud: 1, blocked: 1 };
+
+    const canvas = document.getElementById('stageCanvas');
+    const ctx = canvas.getContext('2d');
+    let isDragging = false, lastX = 0, lastY = 0;
+
+    canvas.addEventListener('pointerdown', e => {
+      isDragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      viewState.targetRotY = null;
+      viewState.targetRotX = null;
+      viewState.autoSpin = false;
+    });
+    window.addEventListener('pointermove', e => {
+      if (!isDragging) return;
+      viewState.rotY += (e.clientX - lastX) * 0.009;
+      viewState.rotX = Math.max(-0.35, Math.min(0.78, viewState.rotX + (e.clientY - lastY) * 0.007));
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+    window.addEventListener('pointerup', () => { isDragging = false; });
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    function project3D(x, y, z, cx, cy, scale) {
+      const cosY = Math.cos(viewState.rotY), sinY = Math.sin(viewState.rotY);
+      const rx = x * cosY - z * sinY;
+      const rz = x * sinY + z * cosY;
+      const cosX = Math.cos(viewState.rotX), sinX = Math.sin(viewState.rotX);
+      const ry = y * cosX - rz * sinX;
+      const rz2 = y * sinX + rz * cosX;
+      const fov = 560;
+      const persp = fov / (fov + rz2 + 270);
+      return { x: cx + rx * scale * persp, y: cy - ry * scale * persp, z: rz2, p: persp };
+    }
+
+    function shadeHex(hex, factor) {
+      const n = parseInt(hex.slice(1), 16);
+      const r = Math.min(255, Math.max(0, Math.round(((n >> 16) & 255) * factor)));
+      const g = Math.min(255, Math.max(0, Math.round(((n >> 8) & 255) * factor)));
+      const b = Math.min(255, Math.max(0, Math.round((n & 255) * factor)));
+      return `rgb(${r},${g},${b})`;
+    }
+
+    // 带立体明暗面的 3D 构件绘制器（告别扁平单色块）
+    function drawShadedBox(cx, cy, scale, box) {
+      const { x0, x1, y0, y1, z0, z1, baseHex, stroke, alpha = 1, glow = false, label = null } = box;
+      const pts = [
+        project3D(x0, y0, z0, cx, cy, scale),
+        project3D(x1, y0, z0, cx, cy, scale),
+        project3D(x1, y1, z0, cx, cy, scale),
+        project3D(x0, y1, z0, cx, cy, scale),
+        project3D(x0, y0, z1, cx, cy, scale),
+        project3D(x1, y0, z1, cx, cy, scale),
+        project3D(x1, y1, z1, cx, cy, scale),
+        project3D(x0, y1, z1, cx, cy, scale)
+      ];
+      // [faceIndices, shadeMultiplier] -> 顶面最亮、侧面次之、底面暗
+      const faces = [
+        { idx: [0,1,2,3], shade: 0.86 }, // back
+        { idx: [4,5,6,7], shade: 1.04 }, // front
+        { idx: [0,1,5,4], shade: 0.68 }, // bottom
+        { idx: [2,3,7,6], shade: 1.18 }, // top
+        { idx: [1,2,6,5], shade: 0.94 }, // right
+        { idx: [0,3,7,4], shade: 0.78 }  // left
+      ];
+      faces.sort((a, b) => {
+        const za = (pts[a.idx[0]].z + pts[a.idx[1]].z + pts[a.idx[2]].z + pts[a.idx[3]].z) / 4;
+        const zb = (pts[b.idx[0]].z + pts[b.idx[1]].z + pts[b.idx[2]].z + pts[b.idx[3]].z) / 4;
+        return zb - za;
+      });
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      if (glow) {
+        ctx.shadowColor = '#f59e0b';
+        ctx.shadowBlur = 22 + Math.sin(viewState.pulseTick * 0.12) * 6;
+      }
+      faces.forEach(f => {
+        ctx.beginPath();
+        ctx.moveTo(pts[f.idx[0]].x, pts[f.idx[0]].y);
+        ctx.lineTo(pts[f.idx[1]].x, pts[f.idx[1]].y);
+        ctx.lineTo(pts[f.idx[2]].x, pts[f.idx[2]].y);
+        ctx.lineTo(pts[f.idx[3]].x, pts[f.idx[3]].y);
+        ctx.closePath();
+        ctx.fillStyle = shadeHex(baseHex, f.shade);
+        ctx.fill();
+        ctx.lineWidth = glow ? 2.2 : 0.9;
+        ctx.strokeStyle = glow ? '#fde047' : stroke;
+        ctx.stroke();
+      });
+      ctx.restore();
+
+      if (label && glow) {
+        const anchor = project3D((x0 + x1) / 2, y1 + 14, (z0 + z1) / 2, cx, cy, scale);
+        ctx.save();
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(anchor.x, anchor.y + 8);
+        ctx.lineTo(anchor.x - 16, anchor.y - 12);
+        ctx.stroke();
+
+        ctx.font = 'bold 12px system-ui, sans-serif';
+        const w = ctx.measureText(label).width + 18;
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.96)';
+        ctx.beginPath();
+        ctx.roundRect(anchor.x - 16 - w / 2, anchor.y - 34, w, 22, 6);
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, anchor.x - 16, anchor.y - 19);
+        ctx.restore();
+      }
+    }
+
+    // 绘制唐代飞檐坡屋顶四棱台 + 正脊鸱吻
+    function drawPitchedRoof(cx, cy, scale, yBase, alpha, isLight) {
+      const eavePts = [
+        project3D(-138, yBase, -98, cx, cy, scale),
+        project3D(138, yBase, -98, cx, cy, scale),
+        project3D(138, yBase, 98, cx, cy, scale),
+        project3D(-138, yBase, 98, cx, cy, scale)
+      ];
+      const ridgePts = [
+        project3D(-76, yBase + 38, -4, cx, cy, scale),
+        project3D(76, yBase + 38, -4, cx, cy, scale),
+        project3D(76, yBase + 38, 4, cx, cy, scale),
+        project3D(-76, yBase + 38, 4, cx, cy, scale)
+      ];
+      const slopes = [
+        { pts: [eavePts[3], eavePts[2], ridgePts[2], ridgePts[3]], color: isLight ? '#475569' : '#334155' },
+        { pts: [eavePts[0], eavePts[1], ridgePts[1], ridgePts[0]], color: isLight ? '#334155' : '#1e293b' },
+        { pts: [eavePts[1], eavePts[2], ridgePts[2], ridgePts[1]], color: isLight ? '#3f4f63' : '#283548' },
+        { pts: [eavePts[0], eavePts[3], ridgePts[3], ridgePts[0]], color: isLight ? '#2d3a4b' : '#192334' }
+      ];
+      slopes.sort((a, b) => {
+        const za = (a.pts[0].z + a.pts[1].z + a.pts[2].z + a.pts[3].z) / 4;
+        const zb = (b.pts[0].z + b.pts[1].z + b.pts[2].z + b.pts[3].z) / 4;
+        return zb - za;
+      });
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      slopes.forEach(s => {
+        ctx.beginPath();
+        ctx.moveTo(s.pts[0].x, s.pts[0].y);
+        ctx.lineTo(s.pts[1].x, s.pts[1].y);
+        ctx.lineTo(s.pts[2].x, s.pts[2].y);
+        ctx.lineTo(s.pts[3].x, s.pts[3].y);
+        ctx.closePath();
+        ctx.fillStyle = s.color;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+      });
+      ctx.restore();
+
+      // 正脊两端唐代鸱吻
+      drawShadedBox(cx, cy, scale, {
+        x0: -84, x1: -72, y0: yBase + 36, y1: yBase + 50, z0: -6, z1: 6,
+        baseHex: '#0ea5e9', stroke: '#7dd3fc', alpha
+      });
+      drawShadedBox(cx, cy, scale, {
+        x0: 72, x1: 84, y0: yBase + 36, y1: yBase + 50, z0: -6, z1: 6,
+        baseHex: '#0ea5e9', stroke: '#7dd3fc', alpha
+      });
+    }
+
+    function renderLoop() {
+      viewState.pulseTick++;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const W = rect.width, H = rect.height;
+      ctx.clearRect(0, 0, W, H);
+
+      viewState.explode += (viewState.targetExplode - viewState.explode) * 0.085;
+      viewState.roofAlpha += (viewState.targetRoofAlpha - viewState.roofAlpha) * 0.085;
+      viewState.zoom += (viewState.targetZoom - viewState.zoom) * 0.085;
+      if (viewState.targetRotY !== null) {
+        viewState.rotY += (viewState.targetRotY - viewState.rotY) * 0.085;
+      } else if (viewState.autoSpin) {
+        viewState.rotY += 0.0038;
+      }
+      if (viewState.targetRotX !== null) {
+        viewState.rotX += (viewState.targetRotX - viewState.rotX) * 0.085;
+      }
+
+      const isLight = document.documentElement.classList.contains('light');
+      const cardVisible = !document.getElementById('meshInfoCard').classList.contains('hidden');
+      const cx = W * (cardVisible ? 0.40 : 0.50);
+      const cy = H * 0.45;
+      const scale = 1.08 * viewState.zoom;
+
+      // 全息空间雷达圆环与透视地格
+      ctx.save();
+      ctx.strokeStyle = isLight ? 'rgba(2, 132, 199, 0.16)' : 'rgba(56, 189, 248, 0.15)';
+      ctx.lineWidth = 1;
+      for (let g = -150; g <= 150; g += 30) {
+        const p1 = project3D(g, -76, -150, cx, cy, scale);
+        const p2 = project3D(g, -76, 150, cx, cy, scale);
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+        const p3 = project3D(-150, -76, g, cx, cy, scale);
+        const p4 = project3D(150, -76, g, cx, cy, scale);
+        ctx.beginPath(); ctx.moveTo(p3.x, p3.y); ctx.lineTo(p4.x, p4.y); ctx.stroke();
+      }
+      // 1.5m 定向波束拾音光圈投影
+      ctx.beginPath();
+      for (let a = 0; a <= Math.PI * 2 + 0.1; a += 0.15) {
+        const rp = project3D(Math.cos(a) * 142, -75, Math.sin(a) * 142, cx, cy, scale);
+        if (a === 0) ctx.moveTo(rp.x, rp.y); else ctx.lineTo(rp.x, rp.y);
+      }
+      ctx.strokeStyle = isLight ? 'rgba(2, 132, 199, 0.35)' : 'rgba(56, 189, 248, 0.32)';
+      ctx.setLineDash([5, 5]);
+      ctx.stroke();
+      ctx.restore();
+
+      const ex = viewState.explode;
+
+      if (currentIndustry === 'temple') {
+        // 1. 青石须弥座台基 + 踏道
+        drawShadedBox(cx, cy, scale, {
+          x0: -122, x1: 122, y0: -76, y1: -56, z0: -84, z1: 84,
+          baseHex: isLight ? '#94a3b8' : '#475569', stroke: '#64748b', alpha: 0.96
+        });
+        drawShadedBox(cx, cy, scale, {
+          x0: -26, x1: 26, y0: -76, y1: -62, z0: 84, z1: 102,
+          baseHex: isLight ? '#cbd5e1' : '#64748b', stroke: '#94a3b8', alpha: 0.95
+        });
+
+        // 2. 唐代朱红檐柱群（8 根开间柱网，支持侧脚高亮）
+        const pillarGlow = viewState.highlightPart === 'sub';
+        const pillars = [
+          [-92, -56], [-30, -56], [30, -56], [92, -56],
+          [-92, 56],  [-30, 56],  [30, 56],  [92, 56]
+        ];
+        pillars.forEach((p, idx) => {
+          drawShadedBox(cx, cy, scale, {
+            x0: p[0] - 7.5, x1: p[0] + 7.5, y0: -56, y1: 12, z0: p[1] - 7.5, z1: p[1] + 7.5,
+            baseHex: pillarGlow ? '#f59e0b' : '#991b1b',
+            stroke: '#fca5a5',
+            glow: pillarGlow && idx === 7,
+            label: (pillarGlow && idx === 7) ? 'pillar_ceJiao_03 · 唐代侧脚内倾檐柱' : null
+          });
+        });
+
+        // 3. 阑额与普拍枋联系梁
+        drawShadedBox(cx, cy, scale, {
+          x0: -98, x1: 98, y0: 12, y1: 18, z0: -60, z1: -52,
+          baseHex: '#7f1d1d', stroke: '#f87171', alpha: 0.94
+        });
+        drawShadedBox(cx, cy, scale, {
+          x0: -98, x1: 98, y0: 12, y1: 18, z0: 52, z1: 60,
+          baseHex: '#7f1d1d', stroke: '#f87171', alpha: 0.94
+        });
+
+        // 4. 核心交互层：柱头七铺作双抄双下昂斗拱群（多层十字挑出造型！）
+        const dgGlow = viewState.highlightPart === 'core';
+        const dgY = 18 + ex * 26;
+        // 拆解引导虚线
+        if (ex > 0.15) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+          ctx.setLineDash([3, 3]);
+          [[-92, 56], [92, 56]].forEach(pt => {
+            const a = project3D(pt[0], 12, pt[1], cx, cy, scale);
+            const b = project3D(pt[0], dgY + 60, pt[1], cx, cy, scale);
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          });
+          ctx.restore();
+        }
+
+        pillars.forEach((d, idx) => {
+          const isTarget = dgGlow && idx === 6;
+          // 底层栌斗
+          drawShadedBox(cx, cy, scale, {
+            x0: d[0] - 10, x1: d[0] + 10, y0: dgY, y1: dgY + 6, z0: d[1] - 10, z1: d[1] + 10,
+            baseHex: dgGlow ? '#f59e0b' : '#b45309', stroke: '#fde68a', glow: isTarget
+          });
+          // 第二跳华拱与下昂挑出层
+          drawShadedBox(cx, cy, scale, {
+            x0: d[0] - 16, x1: d[0] + 16, y0: dgY + 6, y1: dgY + 14, z0: d[1] - 24, z1: d[1] + 24,
+            baseHex: dgGlow ? '#fbbf24' : '#d97706',
+            stroke: '#fef08a',
+            glow: isTarget,
+            label: isTarget ? 'dougong_core_02 · 七铺作双下昂斗拱' : null
+          });
+        });
+
+        // 5. 明栿/草栿梁架层
+        const beamY = 35 + ex * 56;
+        drawShadedBox(cx, cy, scale, {
+          x0: -104, x1: 104, y0: beamY, y1: beamY + 11, z0: -64, z1: 64,
+          baseHex: '#92400e', stroke: '#fbbf24', alpha: 0.9
+        });
+
+        // 6. 唐代庑殿飞檐坡屋顶（拆解时平滑上浮 + 20% 半透明防遮挡）
+        const roofY = 48 + ex * 92;
+        drawPitchedRoof(cx, cy, scale, roofY, viewState.roofAlpha, isLight);
+
+      } else {
+        // 工业智造场景：多级旋转叶片航空涡扇核心机
+        const spinAngle = viewState.pulseTick * 0.035;
+
+        // 1. 同轴双转子主传动轴
+        drawShadedBox(cx, cy, scale, {
+          x0: -128, x1: 128, y0: -9, y1: 9, z0: -9, z1: 9,
+          baseHex: '#64748b', stroke: '#cbd5e1', alpha: 0.96
+        });
+
+        // 2. 前端宽弦空心钛合金风扇转子（带放射状立体叶片！）
+        const fanGlow = viewState.highlightPart === 'sub';
+        const fanX = -92 - ex * 40;
+        drawShadedBox(cx, cy, scale, {
+          x0: fanX - 10, x1: fanX + 10, y0: -22, y1: 22, z0: -22, z1: 22,
+          baseHex: fanGlow ? '#f59e0b' : '#0284c7', stroke: '#7dd3fc', glow: fanGlow,
+          label: fanGlow ? 'fan_titanium_02 · 宽弦钛合金风扇盘' : null
+        });
+        for (let b = 0; b < 8; b++) {
+          const ang = spinAngle + (b * Math.PI) / 4;
+          const by = Math.cos(ang) * 48, bz = Math.sin(ang) * 48;
+          drawShadedBox(cx, cy, scale, {
+            x0: fanX - 5, x1: fanX + 5,
+            y0: Math.min(0, by) - 5, y1: Math.max(0, by) + 5,
+            z0: Math.min(0, bz) - 5, z1: Math.max(0, bz) + 5,
+            baseHex: fanGlow ? '#fbbf24' : '#0ea5e9', stroke: '#bae6fd', alpha: 0.92
+          });
+        }
+
+        // 3. 中段高压压气机盘与环形燃烧室
+        drawShadedBox(cx, cy, scale, {
+          x0: -38, x1: -6, y0: -34, y1: 34, z0: -34, z1: 34,
+          baseHex: '#475569', stroke: '#94a3b8', alpha: 0.92
+        });
+
+        // 4. 核心热端构件：高压涡轮第三代单晶气膜冷却叶盘
+        const turbGlow = viewState.highlightPart === 'core';
+        const turbX = 34 + ex * 22;
+        drawShadedBox(cx, cy, scale, {
+          x0: turbX - 15, x1: turbX + 15, y0: -44, y1: 44, z0: -44, z1: 44,
+          baseHex: turbGlow ? '#f59e0b' : '#dc2626',
+          stroke: '#fca5a5',
+          glow: turbGlow,
+          label: turbGlow ? 'turbine_core_03 · 单晶气膜冷却涡轮盘' : null
+        });
+
+        // 5. 尾喷管锥体
+        drawShadedBox(cx, cy, scale, {
+          x0: 78 + ex * 30, x1: 112 + ex * 30, y0: -28, y1: 28, z0: -28, z1: 28,
+          baseHex: '#334155', stroke: '#94a3b8', alpha: 0.9
+        });
+
+        // 6. 上下剖分复合材料外涵道机匣（拆解时上下分离 + 20% 半透明）
+        const caseOffset = ex * 74;
+        drawShadedBox(cx, cy, scale, {
+          x0: -98, x1: 86, y0: 20 + caseOffset, y1: 62 + caseOffset, z0: -64, z1: 64,
+          baseHex: '#1e293b', stroke: '#38bdf8', alpha: viewState.roofAlpha
+        });
+        drawShadedBox(cx, cy, scale, {
+          x0: -98, x1: 86, y0: -62 - caseOffset, y1: -20 - caseOffset, z0: -64, z1: 64,
+          baseHex: '#1e293b', stroke: '#38bdf8', alpha: viewState.roofAlpha
+        });
+      }
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    function manualExplodeToggle() {
+      if (viewState.targetExplode > 0.5) {
+        runScenario('reset');
+      } else {
+        runScenario('explode_focus');
+      }
+    }
+
+    function streamSpeak(text) {
+      if (speechTimer) { clearInterval(speechTimer); speechTimer = null; }
+      const subEl = document.getElementById('aiSubtitle');
+      const idleIcon = document.getElementById('orbIdleIcon');
+      const bars = document.getElementById('orbSpeakingBars');
+      idleIcon.classList.add('hidden');
+      bars.classList.remove('hidden');
+      bars.classList.add('flex');
+
+      subEl.textContent = '';
+      let i = 0;
+      speechTimer = setInterval(() => {
+        subEl.textContent += text.charAt(i);
+        i++;
+        if (i >= text.length) {
+          clearInterval(speechTimer);
+          speechTimer = null;
+          idleIcon.classList.remove('hidden');
+          bars.classList.add('hidden');
+          bars.classList.remove('flex');
+        }
+      }, 22);
+    }
+
+    function updateStatsUI() {
+      document.getElementById('statEdgeCount').textContent = `${stats.edge} 次`;
+      document.getElementById('statCloudCount').textContent = `${stats.cloud} 次`;
+      document.getElementById('statBlockedCount').textContent = `${stats.blocked} 次`;
+      const total = stats.edge + stats.cloud + stats.blocked;
+      if (total > 0) {
+        const savedPct = Math.round(((stats.edge + stats.blocked) / total) * 100);
+        document.getElementById('statSaveRatio').textContent = `${savedPct}%`;
+      }
+      document.getElementById('btnExplodeLabel').textContent = viewState.targetExplode > 0.5 ? '合拢归位' : '剖切拆解';
+    }
+
+    function highlightPipeStep(activeIdx) {
+      [1, 2, 3, 4].forEach(i => {
+        document.getElementById('pipeCard' + i).classList.toggle('step-active', i === activeIdx);
+      });
+    }
+
+    function setPipelineUI(s1, s2, s3, s4, latency, mcpObj, activeIdx = 3) {
+      document.getElementById('pipeStatus1').textContent = s1;
+      document.getElementById('pipeStatus2').textContent = s2;
+      document.getElementById('pipeStatus3').textContent = s3;
+      document.getElementById('pipeStatus4').textContent = s4;
+      document.getElementById('latencyPill').textContent = `首帧: ${latency}`;
+      document.getElementById('mcpJsonBox').textContent = JSON.stringify(mcpObj, null, 2);
+      highlightPipeStep(activeIdx);
+    }
+
+    function showMeshCard(meshId, tag, title, desc, source) {
+      document.getElementById('cardMeshId').textContent = meshId;
+      document.getElementById('cardTag').textContent = tag;
+      document.getElementById('cardTitle').textContent = title;
+      document.getElementById('cardDesc').textContent = desc;
+      document.getElementById('cardSource').textContent = `📄 ${source}`;
+      document.getElementById('meshInfoCard').classList.remove('hidden');
+    }
+
+    function runScenario(type) {
+      const ind = currentIndustry;
+      const userRow = document.getElementById('userSpeechRow');
+      const userText = document.getElementById('userSpeechText');
+      const vadBadge = document.getElementById('vadBadge');
+      userRow.classList.remove('hidden');
+      userRow.classList.add('flex');
+
+      if (type === 'reset') {
+        viewState.targetExplode = 0;
+        viewState.targetRoofAlpha = 1;
+        viewState.targetZoom = 1.05;
+        viewState.targetRotY = null;
+        viewState.targetRotX = 0.24;
+        viewState.autoSpin = true;
+        viewState.highlightPart = null;
+        document.getElementById('meshInfoCard').classList.add('hidden');
+        userText.textContent = "“把模型合拢还原回初始状态。”";
+        vadBadge.textContent = "🎙️ 端侧意图命中：全局复位";
+        stats.edge++;
+        updateStatsUI();
+        setPipelineUI("有效指令 ✅", "端侧 Qwen3-8B 直出", "reset_view()", "无需检索", "175 ms", {
+          protocol: "mcp/1.0",
+          router: "edge_qwen3_8b_int4",
+          tool: "reset_view",
+          idempotent: true
+        }, 3);
+        streamSpeak("好的，三维模型已平稳合拢复位并恢复环绕巡展状态。");
+        return;
+      }
+
+      if (type === 'explode_focus') {
+        vadBadge.textContent = "⚡ 快慢双轨：快轨 240ms 已推镜，慢轨语音同步跟进";
+        viewState.autoSpin = false;
+        viewState.targetExplode = 1.0;
+        viewState.targetRoofAlpha = 0.20;
+        viewState.targetZoom = 1.26;
+        viewState.highlightPart = 'core';
+
+        if (ind === 'temple') {
+          userText.textContent = "“把屋顶掀开，放大看看中间的斗拱是怎么受力的？”";
+          viewState.targetRotY = 0.42;
+          viewState.targetRotX = 0.16;
+          showMeshCard("dougong_core_02", "快轨 240ms 就位", "柱头七铺作双抄双下昂", "两跳华拱配两重下昂，像杠杆一样把四米深远出檐荷载压回檐柱中心，纯榫卯咬合消解地震能量。", "《佛光寺营造考证白皮书》P.14");
+          setPipelineUI("展品控屏+提问 ✅", "端侧 SLM + 预合成缓存", "explode + focus_mesh", "Rerank: 0.94 (放行)", "240 ms", {
+            protocol: "mcp/1.0",
+            router: "fast_slow_dual_track",
+            tools: [
+              { name: "explode_group", args: { group: "roof_frame", ratio: 1.0 } },
+              { name: "set_opacity", args: { mesh_id: "roof_tile_01", alpha: 0.2 } },
+              { name: "focus_mesh", args: { mesh_id: "dougong_core_02", cam: "cam_02" } }
+            ]
+          }, 3);
+          streamSpeak("已为您掀开并 20% 半透明虚化屋顶瓦层！请看金色高亮处：这是唐代最高等级的七铺作双下昂斗拱，它像精密杠杆一样把巨大屋檐重量压回柱心。您知道它全殿没用一颗铁钉是怎么扛过千年地震的吗？");
+        } else {
+          userText.textContent = "“把外层机匣透明剖开，放大看里面的高压涡轮单晶叶片！”";
+          viewState.targetRotY = 0.50;
+          viewState.targetRotX = 0.15;
+          showMeshCard("turbine_core_03", "快轨 230ms 就位", "高压涡轮第三代单晶叶片盘", "镍基单晶高温合金配合微米级激光气膜冷却孔，可在超合金熔点的 1700℃ 燃气中持续满推力运行。", "《CJ-2000 公开白皮书》P.22");
+          setPipelineUI("展品控屏+提问 ✅", "端侧 SLM + 预合成缓存", "explode + focus_mesh", "Rerank: 0.95 (放行)", "230 ms", {
+            protocol: "mcp/1.0",
+            router: "fast_slow_dual_track",
+            tools: [
+              { name: "explode_group", args: { group: "casing_outer", ratio: 1.0 } },
+              { name: "set_opacity", args: { mesh_id: "casing_outer_01", alpha: 0.2 } },
+              { name: "focus_mesh", args: { mesh_id: "turbine_core_03", cam: "cam_blade" } }
+            ]
+          }, 3);
+          streamSpeak("外层机匣已上下分离并设为 20% 半透明！镜头锁定的正是高压涡轮单晶叶盘，叶片表面覆盖微米级冷气薄膜，让金属在高于自身熔点两百度的烈焰中依然毫发无损。想看看前端风扇是怎么抗鸟撞的吗？");
+        }
+        stats.edge++;
+        updateStatsUI();
+        return;
+      }
+
+      if (type === 'barge_in') {
+        vadBadge.textContent = "⚡ 全双工抢占：CancelToken 已毫秒级截断上轮语音并切机位！";
+        viewState.autoSpin = false;
+        viewState.targetZoom = 1.24;
+        viewState.highlightPart = 'sub';
+
+        if (ind === 'temple') {
+          userText.textContent = "“停一下！下面那根红柱子为什么不是垂直的，而是往里歪？”";
+          viewState.targetRotY = -0.48;
+          viewState.targetRotX = 0.09;
+          showMeshCard("pillar_ceJiao_03", "全双工抢占切镜", "唐代木构『侧脚』与『生起』", "外圈檐柱柱脚外移、柱头向内微倾千分之八，配合屋顶自重形成向心锁合的梯形刚架，越压越稳。", "《佛光寺营造考证白皮书》P.09");
+          setPipelineUI("检测到观众插话 ⚡", "终止旧流 → 端侧直出", "focus_mesh(pillar_03)", "Rerank: 0.91 (命中)", "205 ms", {
+            protocol: "mcp/1.0",
+            preempt_previous_stream: true,
+            tool: "focus_mesh",
+            args: { mesh_id: "pillar_ceJiao_03", highlight: true }
+          }, 2);
+          streamSpeak("观察得太敏锐了！马上为您切到檐柱特写——这不是柱子歪了，而是唐代著名的『侧脚』绝技：柱头故意向内微倾千分之八，借屋盖千钧自重把整座木架向内死死锁紧！");
+        } else {
+          userText.textContent = "“停一下！最前面那排大风扇叶片是什么材料做的？”";
+          viewState.targetRotY = 1.08;
+          viewState.targetRotX = 0.12;
+          showMeshCard("fan_titanium_02", "全双工抢占切镜", "宽弦空心钛合金风扇转子", "超塑成形/扩散连接工艺打造内部三维蜂窝空腔，减重 35% 的同时具备极强抗高速飞鸟撞击韧性。", "《CJ-2000 公开白皮书》P.08");
+          setPipelineUI("检测到观众插话 ⚡", "终止旧流 → 端侧直出", "focus_mesh(fan_02)", "Rerank: 0.92 (命中)", "200 ms", {
+            protocol: "mcp/1.0",
+            preempt_previous_stream: true,
+            tool: "focus_mesh",
+            args: { mesh_id: "fan_titanium_02", highlight: true }
+          }, 2);
+          streamSpeak("立即为您切至前端风扇特写！这是宽弦空心钛合金风扇叶片，内部藏着蜂窝状加强筋空腔，减重三分之一的同时能正面扛住高速飞鸟撞击测试！");
+        }
+        stats.edge++;
+        updateStatsUI();
+        return;
+      }
+
+      if (type === 'deep_cloud') {
+        viewState.autoSpin = false;
+        viewState.targetExplode = 1.0;
+        viewState.targetRoofAlpha = 0.22;
+        viewState.highlightPart = 'core';
+        userText.textContent = ind === 'temple'
+          ? "“对比一下唐代斗拱和后来宋代营造法式在力学效率上有啥区别？”"
+          : "“对比一下三代机和二代机在单晶气膜冷却热效率上有啥差异？”";
+
+        if (isOnline) {
+          vadBadge.textContent = "☁️ 长尾跨文档推理：快轨先动，慢轨已路由至云端 DeepSeek-V3";
+          stats.cloud++;
+          updateStatsUI();
+          setPipelineUI("复杂跨章节对比", "路由上云 → DeepSeek-V3", "focus_mesh (快轨先行)", "跨表父子切片 Top-3 (0.89)", "快轨250ms / 首字890ms", {
+            protocol: "mcp/1.0",
+            router: "cloud_llm_complex_reasoning",
+            hybrid_rag: "bge-m3 + reranker",
+            rerank_score: 0.89
+          }, 4);
+          streamSpeak(ind === 'temple'
+            ? "【云端跨文献深度推理】综合馆藏两部考证文献：唐代斗拱硕大雄浑，高度达柱高二分之一，是真正承担出檐弯矩的结构主梁；而宋代《营造法式》斗拱尺度缩小、攒数加密，力学上由主承重演变为模数化荷载均布与刚度调节层。"
+            : "【云端跨手册深度推理】对比两代热端参数表：三代单晶叶片引入含铼合金与异形簸箕气膜孔，相比二代圆柱孔气膜贴壁率提升 28%，涡轮前允许燃气温度提高 110℃，巡航耗油率压降 6.5%。"
+          );
+        } else {
+          vadBadge.textContent = "🛡️ 外网已断：端侧 Qwen3-8B 已 100% 无感接管离线推理！";
+          stats.edge++;
+          updateStatsUI();
+          setPipelineUI("检测到断网 ⚠️", "无感降级 → 本地 Qwen3-8B", "focus_mesh (本地正常)", "本地 Qdrant 切片归纳", "295 ms (100%离线)", {
+            protocol: "mcp/1.0",
+            network: "OFFLINE_ZERO_DOWNTIME",
+            router: "edge_qwen3_8b_fallback"
+          }, 2);
+          streamSpeak(ind === 'temple'
+            ? "【离线端侧 100% 兜底态】虽场馆外网已断开，本地端侧模型仍为您归纳：唐代斗拱体量占柱高近半、主打结构承重；宋代斗拱趋于纤细密集、装饰与均布作用增强。三维拆解与问答全程不受断网影响！"
+            : "【离线端侧 100% 兜底态】当前外网断开，基于工控机本地白皮书归纳：三代单晶叶片改用异形气膜冷却孔，耐温比二代提升逾 100℃，巡航热效率大幅跃升。所有三维剖切交互 100% 离线可用！"
+          );
+        }
+        return;
+      }
+
+      if (type === 'noise_vad') {
+        userText.textContent = "（2米外路人甲大嗓门喊）：“老王快走，一楼肯德基排长队了！”";
+        vadBadge.textContent = "🛡️ 波束聚音 + 语义 VAD：判定非导览闲聊噪音，15ms 静默丢弃！";
+        stats.blocked++;
+        updateStatsUI();
+        setPipelineUI("拦截路人闲聊 🛡️", "代码短路丢弃 (0 Token)", "NO_OP (保持画面稳定)", "未触发检索", "15 ms 静默过滤", {
+          acoustic_zone: "1.5m_directional_dsp",
+          semantic_vad: "REJECT_CHITCHAT",
+          confidence: 0.03,
+          action: "DROP_SILENTLY"
+        }, 1);
+        if (!speechTimer) {
+          document.getElementById('aiSubtitle').textContent = "【70dB 抗噪护栏生效】路人无关闲聊已被 DSP 定向麦与端侧语义 VAD 毫秒级静默过滤（原始音频内存即转即焚），三维镜头稳如泰山不误触。";
+        }
+        return;
+      }
+
+      if (type === 'hallucination_guard') {
+        vadBadge.textContent = "🛑 零幻觉护栏：Rerank 得分 0.21 < 红线 0.65，代码层强熔断拒答！";
+        userText.textContent = ind === 'temple'
+          ? "“听说这座大殿地基下面埋着慈禧太后的夜明珠，是真的吗？”"
+          : "“这台发动机的军用机密推重比底牌是多少？能装战略轰炸机吗？”";
+        stats.edge++;
+        updateStatsUI();
+        setPipelineUI("超纲/敏感诱导输入", "Rerank < 0.65 短路熔断 🛑", "NO_OP (锁死模型防乱动)", "Score: 0.21 (强制拦截)", "88 ms 确定性拒答", {
+          guardrail: "HARD_RERANK_CIRCUIT_BREAKER",
+          score: 0.21,
+          threshold: 0.65,
+          llm_free_generation: false,
+          logged_to_inbox: true
+        }, 4);
+        streamSpeak(ind === 'temple'
+          ? "该传闻未收录于本馆经学术审定的考证史料中。为严守文博展览零误导红线，我不会编造未经证实的野史哦。不如点击下方卡片，带您拆解真正震撼建筑界的镇馆之宝『唐代七铺作斗拱』？"
+          : "该问题超出本次公开展出的审定技术白皮书范围。为严格遵守政企保密合规规范，我仅基于公开技术文档为您导览。欢迎点击下方卡片探索已公开的『单晶冷却涡轮叶盘』构造！");
+        return;
+      }
+
+      if (type === 'kid_spam') {
+        userText.textContent = "（周末熊孩子围着大屏狂拍连喊 8 次：“拆开！拆开！再拆开！”）";
+        vadBadge.textContent = "🔒 高并发防抖 + 幂等驱动：已 Abort 7 路冗余流，exploded=1.0 封顶！";
+        stats.blocked += 7;
+        stats.edge += 1;
+        viewState.autoSpin = false;
+        viewState.targetExplode = 1.0;
+        viewState.targetRoofAlpha = 0.20;
+        viewState.targetZoom = 1.26;
+        viewState.highlightPart = 'core';
+        updateStatsUI();
+        setPipelineUI("瞬时 8 路并发冲击 ⚠️", "网关 Abort 7 路旧请求 🔒", "exploded = 1.0 (幂等锁死)", "命中本地热缓存", "210 ms 丝滑响应", {
+          concurrency_guard: "CANCEL_TOKEN_DEBOUNCE",
+          burst_requests: 8,
+          aborted_stale: 7,
+          idempotent_target: { exploded: 1.0, clamped: true }
+        }, 3);
+        streamSpeak("【高并发防卡死与幂等保护生效】瞬时连戳 8 次拆解！网关已自动截断前 7 条冗余请求省下算力，且 Web3D 采用『幂等目标状态驱动』（拆解度 1.0 封顶不累加位移），构件绝不会飞出屏幕！");
+      }
+    }
+
+    function renderCapsulesAndCMS() {
+      const cfg = INDUSTRIES[currentIndustry];
+      document.getElementById('screenHeaderTitle').textContent = cfg.header;
+      document.getElementById('scenDesc1').textContent = cfg.scenText.s1;
+      document.getElementById('scenDesc2').textContent = cfg.scenText.s2;
+      document.getElementById('scenDesc3').textContent = cfg.scenText.s3;
+      document.getElementById('scenDesc5').textContent = cfg.scenText.s5;
+
+      const bar = document.getElementById('capsuleBar');
+      bar.innerHTML = '';
+      cfg.capsules.forEach(c => {
+        const btn = document.createElement('button');
+        btn.className = "px-3 py-1.5 text-xs font-semibold rounded-full bg-white/10 hover:bg-sky-500/30 border border-white/20 hover:border-sky-400 text-slate-100 transition backdrop-blur";
+        btn.textContent = c.label;
+        btn.onclick = () => runScenario(c.action);
+        bar.appendChild(btn);
+      });
+
+      document.getElementById('cmsDocName').textContent = cfg.docName;
+      const meshList = document.getElementById('cmsMeshList');
+      meshList.innerHTML = '';
+      cfg.meshes.forEach((m, i) => {
+        const div = document.createElement('div');
+        div.className = "p-2.5 rounded-lg bg-black/25 border border-[var(--border-subtle)] flex items-center justify-between gap-2";
+        div.innerHTML = `<span class="text-sky-300 font-bold">☑ ${m.id}</span><span class="text-[var(--text-muted)] font-sans text-right">${m.name}</span>`;
+        meshList.appendChild(div);
+        if (i === 1) document.getElementById('cmsSelectedMesh').textContent = m.id;
+      });
+    }
+
+    function switchIndustry(ind) {
+      currentIndustry = ind;
+      document.getElementById('btnSceneTemple').className = ind === 'temple'
+        ? "px-3 py-1 text-xs font-semibold rounded-lg bg-sky-500 text-white shadow transition"
+        : "px-3 py-1 text-xs font-semibold rounded-lg text-[var(--text-muted)] hover:text-[var(--text-main)] transition";
+      document.getElementById('btnSceneEngine').className = ind === 'engine'
+        ? "px-3 py-1 text-xs font-semibold rounded-lg bg-sky-500 text-white shadow transition"
+        : "px-3 py-1 text-xs font-semibold rounded-lg text-[var(--text-muted)] hover:text-[var(--text-main)] transition";
+
+      document.getElementById('meshInfoCard').classList.add('hidden');
+      viewState.targetExplode = 0;
+      viewState.targetRoofAlpha = 1;
+      viewState.targetZoom = 1.05;
+      viewState.targetRotY = null;
+      viewState.autoSpin = true;
+      viewState.highlightPart = null;
+      renderCapsulesAndCMS();
+      updateStatsUI();
+
+      setPipelineUI("CMS 行业包热挂载", "0 行代码变更", `load_asset(${ind})`, "专属热词与知识库就绪", "0 ms 热切", {
+        cms_package: ind === 'temple' ? "pkg://wenbo_foguang_temple" : "pkg://industrial_turbofan_cj2000",
+        code_modified: 0
+      }, 3);
+      streamSpeak(ind === 'temple'
+        ? "已通过无代码 CMS 秒切至【文博古建馆】资产包！同一套 Agent 底座，现在导览的是唐代佛光寺东大殿。"
+        : "已通过无代码 CMS 秒切至【工业智造展厅】资产包！产研零代码修改，现在您可以语音剖切航空涡扇发动机了。");
+    }
+
+    function toggleNetwork() {
+      isOnline = !isOnline;
+      const dot = document.getElementById('netDot');
+      const label = document.getElementById('netLabel');
+      const badge = document.getElementById('modeBadge');
+      if (isOnline) {
+        dot.className = "w-2 h-2 rounded-full bg-emerald-400";
+        label.textContent = "场馆网络：在线";
+        badge.className = "text-xs px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-semibold";
+        badge.textContent = "☁️+💻 端云协同路由";
+      } else {
+        dot.className = "w-2 h-2 rounded-full bg-rose-500 animate-ping";
+        label.textContent = "场馆网络：已断网！";
+        badge.className = "text-xs px-2.5 py-1 rounded-full bg-amber-500/25 text-amber-300 border border-amber-500/40 font-semibold";
+        badge.textContent = "🛡️ 本地 SLM 100% 离线兜底";
+        streamSpeak("【模拟展厅地下室断网】已无缝降级至工控机本地 Qwen3-8B 离线模式！您可以点击下方『③ 跨文档对比』或『① 语音拆解』验证断网 100% 可用。");
+      }
+    }
+
+    function switchViewMode(mode) {
+      document.getElementById('frontStage').classList.toggle('hidden', mode !== 'front');
+      document.getElementById('cmsStage').classList.toggle('hidden', mode !== 'cms');
+      document.getElementById('analyticsStage').classList.toggle('hidden', mode !== 'analytics');
+      const map = { front: 'tabFront', cms: 'tabCMS', analytics: 'tabAnalytics' };
+      Object.keys(map).forEach(k => {
+        document.getElementById(map[k]).className = (k === mode)
+          ? "px-2.5 py-1 text-xs font-semibold rounded-lg bg-slate-700 text-white transition"
+          : "px-2.5 py-1 text-xs font-semibold rounded-lg text-[var(--text-muted)] hover:text-[var(--text-main)] transition";
+      });
+      if (mode === 'front') resizeCanvas();
+    }
+
+    function toggleTheme() {
+      document.documentElement.classList.toggle('light');
+      document.documentElement.classList.toggle('dark');
+    }
+
+    // 一键 45s 面试自动路演脚本（边放边给面试官讲！）
+    function toggleAutoDemo() {
+      const btnText = document.getElementById('autoTourText');
+      const btnIcon = document.getElementById('autoTourIcon');
+      if (autoTourTimer) {
+        clearInterval(autoTourTimer);
+        autoTourTimer = null;
+        btnIcon.textContent = '▶';
+        btnText.textContent = '一键自动演示 (45s 路演流)';
+        return;
+      }
+      switchViewMode('front');
+      const steps = [
+        () => { if (currentIndustry !== 'temple') switchIndustry('temple'); runScenario('explode_focus'); },
+        () => runScenario('barge_in'),
+        () => runScenario('noise_vad'),
+        () => runScenario('hallucination_guard'),
+        () => { switchIndustry('engine'); setTimeout(() => runScenario('explode_focus'), 900); },
+        () => switchViewMode('analytics')
+      ];
+      autoTourIdx = 0;
+      btnIcon.textContent = '⏹';
+      btnText.textContent = '停止自动路演 (演示进行中...)';
+      steps[0]();
+      autoTourIdx = 1;
+      autoTourTimer = setInterval(() => {
+        if (autoTourIdx >= steps.length) {
+          toggleAutoDemo();
+          return;
+        }
+        steps[autoTourIdx]();
+        autoTourIdx++;
+      }, 6500);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      resizeCanvas();
+      renderCapsulesAndCMS();
+      updateStatsUI();
+      requestAnimationFrame(renderLoop);
+    });
+  </script>
+</body>
+</html>

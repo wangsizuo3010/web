@@ -1,0 +1,1344 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>硬件指挥 Grok Bot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Noto+Sans+SC:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* 布局：单栏浅色说明书，每节先图后文。颜色按角色分：琥珀=硬件/你，绿=中转服务，靛蓝=Grok Bot，紫=记忆与工具。只做浅色。 */
+:root{
+  color-scheme:light;
+  --bg:#f6f7f3; --surface:#ffffff; --ink:#1b1e21; --muted:#61676c; --line:#dde0d9; --soft:#eef0ec;
+  --hw:#c46b14; --hw-soft:#fbeedd;
+  --relay:#2f7a57; --relay-soft:#e2f1e8;
+  --bot:#3b50c4; --bot-soft:#e6e9fc;
+  --mem:#8a4bb8; --mem-soft:#f2e8fa;
+  --warn:#b3392a; --warn-soft:#fbe6e1;
+  --code-bg:#f3f4f0; --code-dim:#8a9096;
+  --f-display:"Space Grotesk","Noto Sans SC",system-ui,sans-serif;
+  --f-body:"Noto Sans SC","PingFang SC",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:16px;line-height:1.75}
+.wrap{max-width:860px;margin:0 auto;padding-block:48px 80px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  display:flex;flex-direction:column;gap:64px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;line-height:1.3}
+h1{font-size:clamp(30px,6vw,44px);font-weight:700;letter-spacing:-.01em}
+h2{font-size:24px;font-weight:700}
+h3{font-size:18px;font-weight:700}
+p{margin:0}
+section{display:flex;flex-direction:column;gap:16px}
+.eyebrow{font-family:var(--f-mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.lead{font-size:18px;color:var(--muted);max-width:40em}
+code{font-family:var(--f-mono);font-size:.88em;background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:1px 5px;word-break:break-all}
+a{color:var(--bot)}
+a:focus-visible,button:focus-visible{outline:2px solid var(--bot);outline-offset:2px}
+ul.plain,ol.plain{margin:0;padding-left:20px}
+
+figure{margin:0;display:flex;flex-direction:column;gap:8px}
+.fig{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;overflow-x:auto}
+.fig svg{display:block;width:100%;height:auto}
+.fig.wide svg{min-width:720px}
+figcaption{font-size:13px;color:var(--muted)}
+.t{font-family:var(--f-body);font-size:13px;fill:var(--ink)}
+.tb{font-weight:700}
+.ts{font-size:11.5px;fill:var(--muted)}
+.tl{font-size:15px}
+.tc{text-anchor:middle}
+.te{text-anchor:end}
+.mono{font-family:var(--f-mono)}
+
+.ability{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.ability > div{display:grid;grid-template-columns:minmax(0,1.1fr) 112px minmax(0,2fr);gap:12px;padding:12px 16px;border-top:1px solid var(--line);font-size:14px;align-items:start}
+.ability > div:first-child{border-top:0;font-weight:700;font-size:13px;color:var(--muted);background:var(--soft)}
+.ability b{font-weight:500}
+.pill{display:inline-block;font-size:12px;font-weight:500;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.pill.yes{background:var(--relay-soft);color:var(--relay)}
+.pill.part{background:var(--hw-soft);color:var(--hw)}
+.pill.no{background:var(--warn-soft);color:var(--warn)}
+@media (max-width:600px){.ability > div{grid-template-columns:1fr auto}.ability > div > span:last-child{grid-column:1 / -1}.ability > div:first-child{display:none}}
+
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.pair > div{display:flex;flex-direction:column;gap:8px;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px}
+.tag{display:inline-block;font-family:var(--f-mono);font-size:11px;letter-spacing:.04em;padding:1px 7px;border-radius:999px;vertical-align:2px;margin-left:6px}
+.tag.seen{background:var(--relay-soft);color:var(--relay)}
+.tag.guess{background:var(--hw-soft);color:var(--hw)}
+
+/* 能力表 */
+.tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+table.tbl{width:100%;min-width:760px;border-collapse:collapse;font-size:14px;line-height:1.6}
+.tbl th{background:var(--soft);text-align:left;font-size:13px;color:var(--muted);padding:10px 14px;font-weight:700;white-space:nowrap}
+.tbl td{padding:10px 14px;border-top:1px solid var(--line);vertical-align:top}
+.tbl td:first-child{font-weight:500}
+.tbl th:nth-child(1){width:17%} .tbl th:nth-child(2){width:24%} .tbl th:nth-child(3){width:43%} .tbl th:nth-child(4){width:16%}
+.tbl tr.grp td{background:#fafbf8;font-family:var(--f-mono);font-size:12px;font-weight:500;color:var(--muted);letter-spacing:.06em}
+.tbl .y{color:var(--relay);font-weight:500;white-space:nowrap}
+.tbl .p{color:var(--hw);font-weight:500;white-space:nowrap}
+.tbl .n{color:var(--warn);font-weight:500;white-space:nowrap}
+.tbl .m{color:var(--muted);white-space:nowrap}
+.limits{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.limits div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:2px}
+.limits b{font-family:var(--f-display);font-size:20px;font-variant-numeric:tabular-nums}
+.limits span{font-size:13px;color:var(--muted);line-height:1.6}
+
+.stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.stages > div{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.stages .k{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.stages ul{margin:0;padding-left:20px;font-size:14px}
+
+/* 对话示例 */
+.talk{display:flex;flex-direction:column;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px}
+.msg{max-width:78%;padding:8px 12px;border-radius:12px;font-size:14px;line-height:1.6}
+.msg small{display:block;font-size:11.5px;color:var(--muted)}
+.msg.me{align-self:flex-end;background:var(--hw-soft);border-bottom-right-radius:4px}
+.msg.rt{align-self:flex-start;background:var(--soft);border-bottom-left-radius:4px}
+.msg.bot{align-self:flex-start;background:var(--bot-soft);border-bottom-left-radius:4px}
+.gap{align-self:center;font-size:12px;color:var(--muted)}
+
+.steps{display:flex;flex-direction:column;gap:48px;border-left:2px solid var(--line);padding-left:24px;margin-left:6px}
+.step{position:relative;display:flex;flex-direction:column;gap:12px;min-width:0}
+.step::before{content:"";position:absolute;left:-32px;top:6px;width:14px;height:14px;border-radius:50%;background:var(--bg);border:3px solid var(--ink)}
+.step.hw::before{border-color:var(--hw)} .step.relay::before{border-color:var(--relay)} .step.bot::before{border-color:var(--bot)}
+.step-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+.step-num{font-family:var(--f-mono);font-size:13px;color:var(--muted)}
+.where{font-size:13px;font-weight:500;padding:1px 8px;border-radius:4px}
+.where.hw{background:var(--hw-soft);color:var(--hw)} .where.relay{background:var(--relay-soft);color:var(--relay)} .where.bot{background:var(--bot-soft);color:var(--bot)}
+
+.acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.acts div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.acts svg{width:28px;height:28px;stroke:var(--bot);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.acts code{align-self:flex-start}
+.acts span{font-size:13px;color:var(--muted);line-height:1.6}
+
+.code{background:var(--code-bg);border:1px solid var(--line);border-radius:10px;overflow:hidden;min-width:0}
+.code-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--surface)}
+.code-bar span{font-family:var(--f-mono);font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.code-bar button{font-family:var(--f-body);font-size:12px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer;flex-shrink:0}
+.code-bar button:hover{border-color:var(--ink)}
+.code pre{margin:0;padding:14px 16px;overflow-x:auto;font-family:var(--f-mono);font-size:13px;line-height:1.65;color:var(--ink);white-space:pre}
+.code pre .c{color:var(--code-dim)}
+.code.prompt pre{white-space:pre-wrap;font-family:var(--f-body);font-size:14px}
+
+.note{border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.7}
+.note.warn{background:var(--warn-soft);border-left:3px solid var(--warn)}
+.note.info{background:var(--surface);border:1px solid var(--line)}
+
+.checks{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.checks div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:12px;padding:12px 16px;border-top:1px solid var(--line);font-size:14px}
+.checks div:first-child{border-top:0;font-weight:700;font-size:13px;color:var(--muted);background:var(--soft)}
+@media (max-width:560px){.checks div{grid-template-columns:1fr;gap:2px}}
+
+footer{font-size:13px;color:var(--muted);border-top:1px solid var(--line);padding-top:16px;display:flex;flex-direction:column;gap:4px}
+</style>
+<style>body{margin:0}img{max-width:100%}</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1b1e21"/></marker>
+    <marker id="ah-hw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c46b14"/></marker>
+    <marker id="ah-relay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2f7a57"/></marker>
+    <marker id="ah-bot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3b50c4"/></marker>
+    <marker id="ah-mem" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a4bb8"/></marker>
+    <marker id="ah-mu" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a9096"/></marker>
+  </defs>
+</svg>
+
+<div class="wrap">
+
+<header style="display:flex;flex-direction:column;gap:18px">
+  <span class="eyebrow">Grok Bot 1.3.0 · 聊天版 · 2026-11-29</span>
+  <h1>用自己的硬件指挥 Grok Bot</h1>
+  <p class="lead">硬件上能看到你有哪些 bot，选一个就跟它聊。bot 办完事把回复发到硬件上，你看完随时接着说，想聊多久聊多久。干活的都是你账号里的 bot，花的是你订阅的额度，用的是它们各自对你的记忆。</p>
+  <figure>
+    <div class="fig">
+      <svg viewBox="0 0 760 300" role="img" aria-label="示意图：硬件屏幕上显示和助理的对话，通过中转服务连到 Grok Bot 账号里的多个 bot">
+        <path d="M234 38 A16 16 0 0 1 258 38" fill="none" stroke="#c46b14" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M226 30 A28 28 0 0 1 266 30" fill="none" stroke="#c46b14" stroke-width="2.5" stroke-linecap="round" opacity=".55"/>
+        <rect x="40" y="50" width="230" height="200" rx="28" fill="#fff" stroke="#1b1e21" stroke-width="2"/>
+        <rect x="62" y="68" width="186" height="104" rx="10" fill="#f8faf7" stroke="#cfd8cf"/>
+        <rect x="70" y="76" width="150" height="38" rx="8" fill="#e6e9fc"/>
+        <text x="78" y="92" class="t" style="font-size:11px">9:30 产品评审</text>
+        <text x="78" y="107" class="t" style="font-size:11px">10:00 供应商电话会</text>
+        <rect x="118" y="120" width="122" height="24" rx="8" fill="#fbeedd"/>
+        <text x="126" y="136" class="t" style="font-size:11px">电话会推到下午</text>
+        <text x="72" y="162" class="t ts" style="fill:#3b50c4">助理 思考中 · · ·</text>
+        <circle cx="96" cy="206" r="16" fill="#c46b14"/>
+        <text x="96" y="240" class="t ts tc">切换</text>
+        <circle cx="150" cy="206" r="16" fill="#3b50c4"/>
+        <text x="150" y="240" class="t ts tc">说话</text>
+        <circle cx="214" cy="206" r="13" fill="#f6d77a" opacity=".5"/>
+        <circle cx="214" cy="206" r="6" fill="#e2a91c"/>
+        <text x="214" y="240" class="t ts tc">新消息</text>
+
+        <line x1="272" y1="130" x2="328" y2="130" stroke="#c46b14" stroke-width="2" marker-end="url(#ah-hw)"/>
+        <text x="300" y="120" class="t ts tc">你说的</text>
+        <line x1="328" y1="172" x2="272" y2="172" stroke="#2f7a57" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#ah-relay)"/>
+        <text x="300" y="192" class="t ts tc">bot 回的</text>
+        <rect x="330" y="105" width="140" height="90" rx="14" fill="#e2f1e8" stroke="#2f7a57" stroke-width="1.5"/>
+        <text x="400" y="140" class="t tb tc tl" style="fill:#2f7a57">中转服务</text>
+        <text x="400" y="162" class="t ts tc">bot 名单 · 聊天记录</text>
+        <text x="400" y="180" class="t ts tc">保管密钥</text>
+
+        <rect x="516" y="30" width="230" height="252" rx="16" fill="none" stroke="#3b50c4" stroke-dasharray="6 5" opacity=".5"/>
+        <text x="631" y="22" class="t ts tc" style="fill:#3b50c4">你的 Grok Bot 账号 · 订阅额度</text>
+        <line x1="470" y1="140" x2="530" y2="72" stroke="#3b50c4" stroke-width="2.5" marker-end="url(#ah-bot)"/>
+        <line x1="470" y1="150" x2="530" y2="152" stroke="#c7cdea" stroke-width="1.5"/>
+        <line x1="470" y1="160" x2="530" y2="232" stroke="#c7cdea" stroke-width="1.5"/>
+        <rect x="532" y="44" width="52" height="52" rx="14" fill="#e6e9fc" stroke="#3b50c4" stroke-width="2.5"/>
+        <ellipse cx="558" cy="72" rx="17" ry="14" fill="#fff" stroke="#3b50c4" stroke-width="1.2"/>
+        <ellipse cx="552" cy="70" rx="2.2" ry="3.4" fill="#1b1e21"/><ellipse cx="563" cy="69" rx="2.2" ry="3.4" fill="#1b1e21"/>
+        <text x="598" y="66" class="t tb tl">助理</text>
+        <text x="598" y="86" class="t ts">正在和你聊</text>
+        <rect x="660" y="51" width="44" height="20" rx="10" fill="#fbeedd"/>
+        <text x="682" y="65" class="t ts tc" style="fill:#c46b14">当前</text>
+        <rect x="532" y="126" width="52" height="52" rx="14" fill="#f3f4f0" stroke="#c7cdea" stroke-width="1.5"/>
+        <ellipse cx="558" cy="154" rx="17" ry="14" fill="#fff" stroke="#c7cdea" stroke-width="1.2"/>
+        <ellipse cx="552" cy="152" rx="2.2" ry="3.4" fill="#61676c"/><ellipse cx="563" cy="151" rx="2.2" ry="3.4" fill="#61676c"/>
+        <text x="598" y="148" class="t tb tl">写作</text>
+        <text x="598" y="168" class="t ts">1 条未读</text>
+        <circle cx="642" cy="143" r="5" fill="#b3392a"/>
+        <rect x="532" y="206" width="52" height="52" rx="14" fill="#f3f4f0" stroke="#c7cdea" stroke-width="1.5"/>
+        <ellipse cx="558" cy="234" rx="17" ry="14" fill="#fff" stroke="#c7cdea" stroke-width="1.2"/>
+        <ellipse cx="552" cy="232" rx="2.2" ry="3.4" fill="#61676c"/><ellipse cx="563" cy="231" rx="2.2" ry="3.4" fill="#61676c"/>
+        <text x="598" y="228" class="t tb tl">管家</text>
+        <text x="598" y="248" class="t ts">空闲</text>
+      </svg>
+    </div>
+    <figcaption>示意图。屏幕上是你和助理的对话；写作 bot 回了消息但你还没看，列表上会有红点。</figcaption>
+  </figure>
+</header>
+
+<section>
+  <span class="eyebrow">先说结论</span>
+  <h2>哪些能做，哪些要变通</h2>
+  <div class="ability">
+    <div><span>你想要的</span><span>能不能做</span><span>怎么做</span></div>
+    <div><b>硬件读取有哪些 bot</b><span><span class="pill part">能，要变通</span></span><span>官方没有“列出 bot”的接口。让主 bot 把它看得到的 bot 名单发给硬件；看不到就手写在 bots.json 里。</span></div>
+    <div><b>自己选 bot 解决问题</b><span><span class="pill yes">能</span></span><span>列表里选谁，消息就发给谁。每个 bot 一个 webhook，或者统一发给主 bot 转交。</span></div>
+    <div><b>回复呈现在硬件上</b><span><span class="pill yes">能</span></span><span>bot 用硬件插件的 <code>device_reply</code> 把回复发进对应的对话框，硬件亮灯提示。</span></div>
+    <div><b>随时接着对话</b><span><span class="pill yes">能，每句要等</span></span><span>中转服务给每个 bot 记一份聊天记录，每次把最近 10 条带过去，bot 知道前面聊了什么。每句回复要等几秒到几十秒。</span></div>
+    <div><b>bot 控制硬件</b><span><span class="pill yes">能</span></span><span>插件里还有亮灯、响铃、读硬件状态；bot 也能主动发消息，比如开会前提醒。</span></div>
+    <div><b>像打电话一样实时对话</b><span><span class="pill part">第二阶段</span></span><span>Grok Bot 的语音不对外开放。前面加一层 xAI 实时语音接口，要另付 API 费用，见文末“第二阶段”。</span></div>
+  </div>
+  <div class="note info">应用内部有“给 bot 发消息”“列出 bot”的私有接口，网上也有人做了非官方工具。它们绑着你的登录状态，应用一更新就可能失效，也可能违反使用条款，这份指南不用。只用官方入口：例行任务的 webhook 和 MCP 插件。</div>
+</section>
+
+<section>
+  <span class="eyebrow">接口全览</span>
+  <h2>Grok Bot 官方到底开放了什么</h2>
+  <p>按 xAI 官方文档整理，分三类：<b>进来</b>（什么能让 bot 开始干活）、<b>bot 自己会的</b>、<b>出去</b>（bot 能把东西送到哪）。硬件方案用到的标了 ★。</p>
+  <figure>
+    <div class="fig wide">
+      <svg viewBox="0 0 760 400" role="img" aria-label="接口地图：左边是六种让 bot 开始干活的入口，中间是 Grok Bot 的云端电脑和它的能力，右边是 bot 能往外送东西的六种出口；硬件方案用 webhook 进、用 MCP 插件出">
+        <text x="100" y="30" class="t tb tc" style="fill:#c46b14">进来：让 bot 开始干活</text>
+        <text x="380" y="30" class="t tb tc" style="fill:#3b50c4">bot 自己会的</text>
+        <text x="660" y="30" class="t tb tc" style="fill:#2f7a57">出去：bot 能送到哪</text>
+        <rect x="10" y="50" width="180" height="40" rx="10" fill="#fbeedd" stroke="#c46b14" stroke-width="2"/><text x="100" y="75" class="t tb tc">★ Webhook 触发</text>
+        <rect x="10" y="100" width="180" height="40" rx="10" fill="#fff" stroke="#c46b14"/><text x="100" y="125" class="t tc">★ 定时触发</text>
+        <rect x="10" y="150" width="180" height="40" rx="10" fill="#fff" stroke="#dde0d9"/><text x="100" y="175" class="t tc">邮件触发（专属邮箱）</text>
+        <rect x="10" y="200" width="180" height="40" rx="10" fill="#fff" stroke="#dde0d9"/><text x="100" y="225" class="t tc">Slack 消息触发</text>
+        <rect x="10" y="250" width="180" height="40" rx="10" fill="#fff" stroke="#dde0d9"/><text x="100" y="275" class="t tc" style="font-size:12px">GitHub / Linear / Sentry…</text>
+        <rect x="10" y="300" width="180" height="40" rx="10" fill="#f3f4f0" stroke="#dde0d9" stroke-dasharray="4 4"/><text x="100" y="325" class="t tc" style="fill:#61676c">App 聊天 / 语音（仅 App）</text>
+        <g stroke="#8a9096" stroke-width="1.4">
+          <line x1="190" y1="70" x2="286" y2="90" marker-end="url(#ah-mu)" stroke="#c46b14" stroke-width="2"/>
+          <line x1="190" y1="120" x2="286" y2="130" marker-end="url(#ah-mu)" stroke="#c46b14" stroke-width="2"/>
+          <line x1="190" y1="170" x2="286" y2="175" marker-end="url(#ah-mu)"/>
+          <line x1="190" y1="220" x2="286" y2="220" marker-end="url(#ah-mu)"/>
+          <line x1="190" y1="270" x2="286" y2="265" marker-end="url(#ah-mu)"/>
+          <line x1="190" y1="320" x2="286" y2="310" marker-end="url(#ah-mu)" stroke-dasharray="4 4"/>
+        </g>
+        <rect x="290" y="50" width="180" height="300" rx="14" fill="#e6e9fc" stroke="#3b50c4" stroke-width="1.5"/>
+        <text x="380" y="76" class="t tb tc" style="fill:#3b50c4">Grok Bot（云端电脑）</text>
+        <rect x="304" y="92" width="152" height="40" rx="8" fill="#fff" stroke="#c7cdea"/><text x="380" y="117" class="t tc" style="font-size:12px">记忆（每个 bot 一份）</text>
+        <rect x="304" y="140" width="152" height="40" rx="8" fill="#fff" stroke="#c7cdea"/><text x="380" y="165" class="t tc" style="font-size:12px">连接的 App：邮件日历…</text>
+        <rect x="304" y="188" width="152" height="40" rx="8" fill="#fff" stroke="#c7cdea"/><text x="380" y="213" class="t tc" style="font-size:12px">浏览器 · 命令行 · 文件</text>
+        <rect x="304" y="236" width="152" height="40" rx="8" fill="#fff" stroke="#3b50c4"/><text x="380" y="261" class="t tc" style="font-size:12px">★ bot 之间互发消息</text>
+        <rect x="304" y="284" width="152" height="40" rx="8" fill="#fff" stroke="#c7cdea"/><text x="380" y="309" class="t tc" style="font-size:12px">技能 · 例行任务 · 模板</text>
+        <g stroke="#8a9096" stroke-width="1.4">
+          <line x1="470" y1="90" x2="566" y2="70" marker-end="url(#ah-mu)" stroke="#2f7a57" stroke-width="2"/>
+          <line x1="470" y1="130" x2="566" y2="120" marker-end="url(#ah-mu)" stroke="#2f7a57" stroke-width="2" stroke-dasharray="5 4"/>
+          <line x1="470" y1="175" x2="566" y2="170" marker-end="url(#ah-mu)"/>
+          <line x1="470" y1="220" x2="566" y2="220" marker-end="url(#ah-mu)"/>
+          <line x1="470" y1="265" x2="566" y2="270" marker-end="url(#ah-mu)"/>
+          <line x1="470" y1="310" x2="566" y2="320" marker-end="url(#ah-mu)" stroke-dasharray="4 4"/>
+        </g>
+        <rect x="570" y="50" width="180" height="40" rx="10" fill="#e2f1e8" stroke="#2f7a57" stroke-width="2"/><text x="660" y="75" class="t tb tc">★ MCP 插件（自定义）</text>
+        <rect x="570" y="100" width="180" height="40" rx="10" fill="#fff" stroke="#2f7a57" stroke-dasharray="5 4"/><text x="660" y="125" class="t tc">★ 命令行发请求（备用）</text>
+        <rect x="570" y="150" width="180" height="40" rx="10" fill="#fff" stroke="#dde0d9"/><text x="660" y="175" class="t tc">Slack 发消息</text>
+        <rect x="570" y="200" width="180" height="40" rx="10" fill="#fff" stroke="#dde0d9"/><text x="660" y="225" class="t tc">邮件（默认先出草稿）</text>
+        <rect x="570" y="250" width="180" height="40" rx="10" fill="#fff" stroke="#dde0d9"/><text x="660" y="275" class="t tc">App 通知（桌面 / 手机）</text>
+        <rect x="570" y="300" width="180" height="40" rx="10" fill="#f3f4f0" stroke="#dde0d9" stroke-dasharray="4 4"/><text x="660" y="325" class="t tc" style="fill:#61676c">打电话（仅美国商家）</text>
+        <text x="10" y="384" class="t ts">★ 硬件方案用到的 · 粗框是主路 · 虚线框只在官方 App 里或只作备用</text>
+      </svg>
+    </div>
+    <figcaption>硬件方案只用两条官方通道：webhook 进、MCP 插件出。其他入口出口也能和硬件配合，用法见下表。</figcaption>
+  </figure>
+
+  <div class="tblwrap">
+    <table class="tbl">
+      <thead><tr><th>功能</th><th>它能做什么</th><th>怎么用 · 限制</th><th>硬件能用吗</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="4">进来：让 bot 开始干活</td></tr>
+        <tr><td>Webhook 触发</td><td>外部程序发一个 POST，让某个例行任务跑一轮</td><td>让 bot 给例行任务加 webhook 触发，再到桌面版打开这个例行任务，在 Webhook 栏看「POST to」地址、key 和 header。请求头 <code>Authorization: Bearer key</code>，正文可带 JSON（不超过 1 MB）。返回 200 只表示“开始了”，答案不会原路回来。另一页文档写的是签名方式（webhook-signature，返回 202），以界面为准</td><td class="y">✅ 主入口</td></tr>
+        <tr><td>定时触发</td><td>按时间自动跑，比如“每个工作日 8:00”“每 2 小时”</td><td>用大白话写；两次至少隔 5 分钟；时区在 设置 → Bot → Timezone</td><td class="y">✅ 主动提醒</td></tr>
+        <tr><td>邮件触发</td><td>发邮件到 bot 的专属邮箱就跑</td><td>每个账号一个地址（<code>…@mail.grokbot.com</code>），可用 <code>+标签</code> 别名区分任务；能按发件人或域名过滤，不能按主题；默认只收通过邮件认证的</td><td class="p">⚠️ 备用入口，较慢</td></tr>
+        <tr><td>Slack 消息触发</td><td>Slack 里提到 bot、出现关键词、加了表情就跑</td><td>可以只盯一个频道，也可以盯全部；建议过滤条件写窄一点</td><td class="m">➖ 和硬件无关</td></tr>
+        <tr><td>GitHub / Linear / Sentry / PagerDuty</td><td>对应事件发生就跑</td><td>直接跟 bot 说“Linear 新建 issue 时……”</td><td class="m">➖ 和硬件无关</td></tr>
+        <tr><td>App 里聊天、语音、听写</td><td>在桌面版、手机版、X 里直接和 bot 说话</td><td>实时语音一次只能和一个 bot；群聊里不能语音</td><td class="n">❌ 只在官方 App</td></tr>
+
+        <tr class="grp"><td colspan="4">bot 自己会的</td></tr>
+        <tr><td>记忆</td><td>每个 bot 自己决定记什么；名字、时区这类少数信息所有 bot 共享</td><td>没有记忆页面，靠聊天查看和修改：“你记得我什么”“这条过时了”“忘掉这个”。删掉 bot，它的记忆也没了</td><td class="y">✅ 在硬件上直接问它</td></tr>
+        <tr><td>连接的 App</td><td>Gmail、Outlook、日历、Slack、Notion、Google Drive、Teams、Granola 等</td><td>账号级：连一次，所有 bot 都能用</td><td class="y">✅ bot 干活靠它们</td></tr>
+        <tr><td>云端电脑</td><td>每个账号一台云电脑，有浏览器、命令行、文件夹；你的笔记本合上也照样跑</td><td>所有 bot 共用一台。也可以授权它操作你自己的 Mac，默认每次都问</td><td class="y">✅ 备用回传通道</td></tr>
+        <tr><td>多个 bot</td><td>建多个 bot，各有名字、头像、颜色、记忆；其中一个是主 bot，负责协调</td><td>名字头像只能在 App 里改，没有列出 bot 的接口</td><td class="p">⚠️ 名单要变通</td></tr>
+        <tr><td>bot 之间互发消息</td><td>一个 bot 可以异步给另一个 bot 发消息，对方处理完再回</td><td>在私聊里让它“交给写作 bot”就行；没有开关，靠说明约束</td><td class="y">✅ 主 bot 转交</td></tr>
+        <tr><td>群聊</td><td>2 到 6 个 bot 一起聊，@ 谁谁回</td><td>只在 App 里</td><td class="n">❌ 要自己拼</td></tr>
+        <tr><td>技能、模板</td><td>把做法存成技能；把 bot 连同技能和例行任务分享成模板（不带记忆和聊天记录）</td><td>模板用 x.ai 链接分享</td><td class="y">✅ 新 bot 一键带上硬件任务</td></tr>
+
+        <tr class="grp"><td colspan="4">出去：bot 能把东西送到哪</td></tr>
+        <tr><td>MCP 插件（自定义连接器）</td><td>bot 调用你写的工具</td><td>设置 → Connect apps → 最底下 Add a custom connector。类型选 Remote HTTPS（填 Server URL，可加 HTTP headers 或 OAuth），或者 Command（在云电脑上运行）。远程插件是从 Cursor 的服务器去连，所以要公网 https 地址；账号级，所有 bot 共用</td><td class="y">✅ 主出口</td></tr>
+        <tr><td>命令行发请求</td><td>bot 在云电脑上用命令行访问网址</td><td>没有专门的“往外发 webhook”功能，但 bot 可以用 curl 之类的命令</td><td class="p">⚠️ 插件不通时备用</td></tr>
+        <tr><td>Slack 发消息</td><td>以你连接的 Slack 账号身份发</td><td>只能发到这个账号能发的频道</td><td class="m">➖</td></tr>
+        <tr><td>发邮件</td><td>用你的 Gmail 或 bot 自己的邮箱</td><td>默认先出草稿；例行任务里写的邮件一定要你点发送；一封最多 50 个收件人</td><td class="m">➖ 和“先确认”一致</td></tr>
+        <tr><td>App 通知</td><td>bot 做完或需要你时，推送到桌面和手机</td><td>每个 bot 单独开关；需要你输入时，约 3 分钟后推到手机</td><td class="m">➖ 硬件之外的提醒</td></tr>
+        <tr><td>打电话</td><td>bot 替你给商家打电话预约、询问</td><td>仅美国；打之前给你看号码，你可以接管；有录音和文字记录</td><td class="n">❌ 打不到你的硬件</td></tr>
+        <tr><td>语音留言</td><td>bot 用语音回复</td><td>只在 App 里</td><td class="n">❌ 要自己做朗读</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>限额和费用</h3>
+  <div class="limits">
+    <div><b>300 次 / 小时</b><span>整个账号所有例行任务加起来</span></div>
+    <div><b>200 次 / 小时</b><span>单个例行任务；超了报 “Automation run rate limit exceeded”</span></div>
+    <div><b>50 个</b><span>每个 bot 最多的例行任务数</span></div>
+    <div><b>5 分钟</b><span>定时任务的最小间隔</span></div>
+    <div><b>20 条</b><span>每个例行任务保留的运行记录</span></div>
+    <div><b>1 MB</b><span>webhook 请求正文上限</span></div>
+  </div>
+  <p>bot 的每次回复、每次例行任务运行都算用量：每周有额度，超出可以买 Credits，也能开自动充值。只有任务建好之后发生的事件才算数；任务的“Active”开关要打开。</p>
+</section>
+
+<section>
+  <span class="eyebrow">功能补齐</span>
+  <h2>官方没给的功能，怎么用现有接口拼出来</h2>
+  <p>左边是我们想在硬件上实现的功能，中间是官方有没有直接给，右边是用上面那些接口拼出来的办法。“在哪做”指的是下面六步里的第几步。</p>
+  <div class="tblwrap">
+    <table class="tbl">
+      <thead><tr><th>想要的功能</th><th>官方给了吗</th><th>怎么拼出来</th><th>在哪做</th></tr></thead>
+      <tbody>
+        <tr class="grp"><td colspan="4">选 bot</td></tr>
+        <tr><td>硬件读取 bot 名单</td><td class="n">❌ 没有列出接口</td><td>主 bot 收到“【同步名单】”后，调插件 <code>device_bots</code> 把名单报上来；同时在 bots.json 里手写常用的兜底</td><td>第 1、2、5 步</td></tr>
+        <tr><td>显示名字和介绍</td><td class="n">❌ 只在 App 里</td><td>bots.json 里写 <code>intro</code>；主 bot 同步时顺带一句话介绍</td><td>第 2 步</td></tr>
+        <tr><td>在硬件上切换 bot</td><td class="n">❌</td><td>每个 bot 建一个 webhook 任务，中转按名字调对应地址；没有地址的 bot 交给主 bot，用官方的“bot 互发消息”转交</td><td>第 2、4 步</td></tr>
+        <tr><td>看 bot 在忙还是空闲</td><td class="n">❌</td><td>中转从发出请求开始算“忙”，收到 <code>done=true</code> 的回复算“闲”，超过 3 分钟没回自动算闲</td><td>第 4 步</td></tr>
+
+        <tr class="grp"><td colspan="4">对话</td></tr>
+        <tr><td>给 bot 发一句话</td><td class="y">✅ webhook</td><td>硬件 → 中转 <code>/send</code> → 对应 bot 的 webhook</td><td>第 4 步</td></tr>
+        <tr><td>拿到 bot 的回复</td><td class="n">❌ webhook 只回 200</td><td>主路：bot 调插件 <code>device_reply</code>。备路：插件连不上时，让 bot 在云电脑命令行里直接请求中转的 <code>/reply</code></td><td>第 5 步</td></tr>
+        <tr><td>连续对话</td><td class="n">❌ 每次运行都是新的一轮</td><td>中转给每个 bot 记聊天记录，每次带最近 10 条，并标出“这次要回应的话”；长期信息靠 bot 自己的记忆</td><td>第 4 步</td></tr>
+        <tr><td>bot 忙时继续说</td><td class="n">❌</td><td>新的话先排队，bot 回完后一起发过去</td><td>第 4 步</td></tr>
+        <tr><td>长内容在小屏幕上读</td><td class="n">❌</td><td>任务说明要求长内容第一行写标题、正文分段；硬件按段翻页</td><td>第 1、6 步</td></tr>
+        <tr><td>敏感操作先确认</td><td class="p">⚠️ 只有邮件默认出草稿</td><td>任务说明要求：要花钱或对外发消息，先用 <code>device_reply</code> 说明，等你回“确认”</td><td>第 1 步</td></tr>
+
+        <tr class="grp"><td colspan="4">语音</td></tr>
+        <tr><td>语音输入</td><td class="n">❌ 听写只在 App 里</td><td>硬件录音发给中转，中转用语音识别转成文字再走 <code>/send</code></td><td>第 6 步之后扩展</td></tr>
+        <tr><td>语音播报回复</td><td class="n">❌ 语音留言只在 App 里</td><td>中转或硬件把回复文字做语音合成，喇叭播出来</td><td>第 6 步之后扩展</td></tr>
+        <tr><td>实时语音对话</td><td class="n">❌</td><td>前面加 xAI 实时语音层，它负责接话，要办的事交给 bot</td><td>第二阶段</td></tr>
+
+        <tr class="grp"><td colspan="4">bot 主动 · 控制硬件</td></tr>
+        <tr><td>bot 主动找你</td><td class="y">✅ 定时触发</td><td>定时例行任务里调 <code>device_reply</code>，对话框出现新消息</td><td>“bot 主动找你”</td></tr>
+        <tr><td>bot 控制硬件</td><td class="y">✅ MCP</td><td><code>device_led</code>、<code>device_sound</code> 放进动作队列，硬件取走执行</td><td>第 5 步</td></tr>
+        <tr><td>bot 读硬件状态</td><td class="y">✅ MCP</td><td>硬件定时上报 <code>/state</code>，bot 调 <code>device_read</code></td><td>第 5 步</td></tr>
+
+        <tr class="grp"><td colspan="4">其他</td></tr>
+        <tr><td>看和改 bot 的记忆</td><td class="p">⚠️ 只能靠聊天</td><td>在硬件上直接问“你记得我什么”“忘掉……”，不用额外开发</td><td>不用做</td></tr>
+        <tr><td>看用了多少次</td><td class="n">❌ 没有用量接口</td><td>中转统计最近一小时触发次数，可加一个接口给硬件显示；准确余额去 App 里看</td><td>第 4 步可扩展</td></tr>
+        <tr><td>几个 bot 一起讨论</td><td class="n">❌ 群聊只在 App 里</td><td>中转把同一句话同时发给几个 bot 的 webhook，回复都放进一个“群聊”对话框</td><td>可扩展</td></tr>
+        <tr><td>新 bot 快速接上硬件</td><td class="p">⚠️ 有模板</td><td>把配好“硬件聊天”任务的 bot 存成模板，新 bot 从模板建，再把地址加进 bots.json</td><td>第 1 步</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <figure>
+    <div class="fig wide">
+      <svg viewBox="0 0 760 210" role="img" aria-label="回复回到硬件的两条路：主路是 bot 调 MCP 插件，经 Cursor 服务器和公网隧道到你电脑上的插件，再到中转服务；备路是 bot 在云电脑命令行直接请求中转服务的公网地址">
+        <text x="10" y="22" class="t tb" style="fill:#2f7a57">主路：MCP 插件</text>
+        <rect x="10" y="34" width="130" height="56" rx="12" fill="#e6e9fc" stroke="#3b50c4"/>
+        <text x="75" y="58" class="t tb tc">bot</text><text x="75" y="78" class="t ts tc mono">device_reply</text>
+        <line x1="140" y1="62" x2="186" y2="62" stroke="#1b1e21" stroke-width="1.6" marker-end="url(#ah)"/>
+        <rect x="190" y="34" width="130" height="56" rx="12" fill="#fff" stroke="#dde0d9"/>
+        <text x="255" y="58" class="t tb tc">Cursor 服务器</text><text x="255" y="78" class="t ts tc">替 bot 连插件</text>
+        <line x1="320" y1="62" x2="366" y2="62" stroke="#1b1e21" stroke-width="1.6" marker-end="url(#ah)"/>
+        <rect x="370" y="34" width="130" height="56" rx="12" fill="#fff" stroke="#1b1e21" stroke-dasharray="5 4"/>
+        <text x="435" y="58" class="t tb tc">公网隧道</text><text x="435" y="78" class="t ts tc">https 地址</text>
+        <line x1="500" y1="62" x2="546" y2="62" stroke="#1b1e21" stroke-width="1.6" marker-end="url(#ah)"/>
+        <rect x="550" y="34" width="90" height="56" rx="12" fill="#e2f1e8" stroke="#2f7a57"/>
+        <text x="595" y="58" class="t tb tc">插件</text><text x="595" y="78" class="t ts tc mono">:8090</text>
+        <line x1="640" y1="62" x2="666" y2="62" stroke="#1b1e21" stroke-width="1.6" marker-end="url(#ah)"/>
+        <rect x="670" y="34" width="80" height="56" rx="12" fill="#e2f1e8" stroke="#2f7a57" stroke-width="2"/>
+        <text x="710" y="58" class="t tb tc">中转</text><text x="710" y="78" class="t ts tc mono">/reply</text>
+
+        <text x="10" y="128" class="t tb" style="fill:#c46b14">备路：插件连不上时</text>
+        <rect x="10" y="140" width="130" height="56" rx="12" fill="#e6e9fc" stroke="#3b50c4"/>
+        <text x="75" y="164" class="t tb tc">bot 的云电脑</text><text x="75" y="184" class="t ts tc">命令行 curl</text>
+        <path d="M140 168 H366" fill="none" stroke="#c46b14" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ah-hw)"/>
+        <text x="255" y="160" class="t ts tc">带硬件口令</text>
+        <rect x="370" y="140" width="130" height="56" rx="12" fill="#fff" stroke="#1b1e21" stroke-dasharray="5 4"/>
+        <text x="435" y="164" class="t tb tc">公网隧道</text><text x="435" y="184" class="t ts tc">指向中转 :8080</text>
+        <path d="M500 168 H710 V94" fill="none" stroke="#c46b14" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ah-hw)"/>
+      </svg>
+    </div>
+    <figcaption>Grok Bot 跑在云端，连不到你家里的电脑，所以插件要通过公网隧道露出一个 https 地址。备路要把中转也露出去，口令就得写进任务说明，只建议调试时用。</figcaption>
+  </figure>
+</section>
+
+<section>
+  <span class="eyebrow">硬件上长什么样</span>
+  <h2>两个界面：bot 列表和对话框</h2>
+  <figure>
+    <div class="fig wide">
+      <svg viewBox="0 0 760 330" role="img" aria-label="界面示意：左边是 bot 列表，显示每个 bot 的介绍、未读数和是否在处理；右边是和助理的对话框，有你的消息、助理的回复、思考中提示和输入栏">
+        <rect x="60" y="20" width="300" height="290" rx="20" fill="#fff" stroke="#1b1e21" stroke-width="1.5"/>
+        <text x="80" y="52" class="t tb tl">选择 bot</text>
+        <text x="340" y="52" class="t ts te">⟳ 刷新名单</text>
+        <rect x="76" y="68" width="268" height="46" rx="10" fill="#e6e9fc" stroke="#3b50c4"/>
+        <circle cx="100" cy="91" r="12" fill="#3b50c4"/><text x="100" y="96" class="t tc" style="fill:#fff;font-size:11px">助</text>
+        <text x="122" y="88" class="t tb">助理</text><text x="122" y="105" class="t ts">日程、邮件、杂事</text>
+        <circle cx="326" cy="91" r="10" fill="#b3392a"/><text x="326" y="95" class="t tc" style="fill:#fff;font-size:11px">2</text>
+        <rect x="76" y="122" width="268" height="46" rx="10" fill="#fff" stroke="#dde0d9"/>
+        <circle cx="100" cy="145" r="12" fill="#c7cdea"/><text x="100" y="150" class="t tc" style="fill:#fff;font-size:11px">写</text>
+        <text x="122" y="142" class="t tb">写作</text><text x="122" y="159" class="t ts">写稿、润色</text>
+        <text x="334" y="150" class="t ts te" style="fill:#3b50c4">处理中…</text>
+        <rect x="76" y="176" width="268" height="46" rx="10" fill="#fff" stroke="#dde0d9"/>
+        <circle cx="100" cy="199" r="12" fill="#c7cdea"/><text x="100" y="204" class="t tc" style="fill:#fff;font-size:11px">管</text>
+        <text x="122" y="196" class="t tb">管家</text><text x="122" y="213" class="t ts">家里设备、提醒</text>
+        <rect x="76" y="230" width="268" height="46" rx="10" fill="#fff" stroke="#dde0d9"/>
+        <circle cx="100" cy="253" r="12" fill="#c7cdea"/><text x="100" y="258" class="t tc" style="fill:#fff;font-size:11px">主</text>
+        <text x="122" y="250" class="t tb">主 bot</text><text x="122" y="267" class="t ts">分派任务、同步名单</text>
+        <text x="210" y="298" class="t ts tc">切换键选 · 说话键进入对话</text>
+
+        <rect x="400" y="20" width="300" height="290" rx="20" fill="#fff" stroke="#1b1e21" stroke-width="1.5"/>
+        <text x="420" y="52" class="t tb tl">← 助理</text>
+        <text x="680" y="52" class="t ts te">记忆 · 工具已连接</text>
+        <rect x="520" y="68" width="164" height="30" rx="10" fill="#fbeedd"/>
+        <text x="530" y="88" class="t" style="font-size:12px">明天上午有什么安排？</text>
+        <rect x="416" y="106" width="200" height="50" rx="10" fill="#e6e9fc"/>
+        <text x="426" y="126" class="t" style="font-size:12px">9:30 产品评审</text>
+        <text x="426" y="145" class="t" style="font-size:12px">10:00 和供应商的电话会</text>
+        <rect x="540" y="164" width="144" height="30" rx="10" fill="#fbeedd"/>
+        <text x="550" y="184" class="t" style="font-size:12px">电话会推到下午</text>
+        <rect x="416" y="202" width="120" height="30" rx="10" fill="#eef0ec"/>
+        <text x="426" y="222" class="t ts">思考中 · · ·</text>
+        <rect x="416" y="250" width="268" height="36" rx="18" fill="#f3f4f0" stroke="#dde0d9"/>
+        <text x="434" y="273" class="t ts">按住说话，或打字…</text>
+        <circle cx="664" cy="268" r="12" fill="#3b50c4"/>
+        <rect x="660" y="261" width="8" height="11" rx="4" fill="#fff"/>
+      </svg>
+    </div>
+    <figcaption>示意图，屏幕按 4 寸左右设计。助理还在“思考中”时你也可以接着说，新的话会排队，等它回完一起发过去。</figcaption>
+  </figure>
+</section>
+
+<section>
+  <span class="eyebrow">整体结构</span>
+  <h2>三块东西，各管各的</h2>
+  <div class="legend">
+    <span><i style="background:#c46b14"></i>硬件</span>
+    <span><i style="background:#2f7a57"></i>中转服务</span>
+    <span><i style="background:#3b50c4"></i>Grok Bot</span>
+    <span><i style="background:#8a4bb8"></i>记忆与工具</span>
+  </div>
+  <figure>
+    <div class="fig wide">
+      <svg viewBox="0 0 760 420" role="img" aria-label="结构图：硬件连中转服务，中转服务负责名单、发消息、收回复、灯铃动作和密钥，再通过 webhook 连到账号里的多个 bot，bot 的回复和动作经插件回到中转服务">
+        <rect x="20" y="120" width="150" height="180" rx="14" fill="#fbeedd" stroke="#c46b14" stroke-width="1.5"/>
+        <text x="95" y="150" class="t tb tc tl" style="fill:#c46b14">你的硬件</text>
+        <text x="95" y="184" class="t tc">bot 列表</text>
+        <text x="95" y="208" class="t tc">对话框</text>
+        <text x="95" y="232" class="t tc">麦克风 / 按键</text>
+        <text x="95" y="256" class="t tc">灯 / 喇叭</text>
+
+        <line x1="172" y1="190" x2="228" y2="190" stroke="#c46b14" stroke-width="2" marker-end="url(#ah-hw)"/>
+        <text x="200" y="180" class="t ts tc">你说的</text>
+        <line x1="228" y1="240" x2="172" y2="240" stroke="#2f7a57" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#ah-relay)"/>
+        <text x="200" y="260" class="t ts tc">回复</text>
+
+        <rect x="230" y="70" width="180" height="280" rx="14" fill="#e2f1e8" stroke="#2f7a57" stroke-width="1.5"/>
+        <text x="320" y="98" class="t tb tc tl" style="fill:#2f7a57">中转服务</text>
+        <rect x="246" y="112" width="148" height="30" rx="6" fill="#fff" stroke="#9cc7b0"/><text x="258" y="132" class="t mono" style="font-size:12px">/bots</text><text x="382" y="132" class="t ts te">bot 名单</text>
+        <rect x="246" y="150" width="148" height="30" rx="6" fill="#fff" stroke="#9cc7b0"/><text x="258" y="170" class="t mono" style="font-size:12px">/send</text><text x="382" y="170" class="t ts te">发一句话</text>
+        <rect x="246" y="188" width="148" height="30" rx="6" fill="#fff" stroke="#9cc7b0"/><text x="258" y="208" class="t mono" style="font-size:12px">/inbox</text><text x="382" y="208" class="t ts te">取新回复</text>
+        <rect x="246" y="226" width="148" height="30" rx="6" fill="#fff" stroke="#9cc7b0"/><text x="258" y="246" class="t mono" style="font-size:12px">/history</text><text x="382" y="246" class="t ts te">聊天记录</text>
+        <rect x="246" y="264" width="148" height="30" rx="6" fill="#fff" stroke="#9cc7b0"/><text x="258" y="284" class="t mono" style="font-size:12px">/command</text><text x="382" y="284" class="t ts te">灯和铃</text>
+        <rect x="246" y="302" width="148" height="30" rx="6" fill="#fff" stroke="#2f7a57"/><text x="258" y="322" class="t mono" style="font-size:12px">bots.json</text><text x="382" y="322" class="t ts te">地址+密钥</text>
+
+        <rect x="470" y="20" width="270" height="384" rx="16" fill="none" stroke="#3b50c4" stroke-dasharray="6 5" opacity=".55"/>
+        <text x="605" y="44" class="t tb tc" style="fill:#3b50c4">你的 Grok Bot 账号（订阅额度）</text>
+        <line x1="410" y1="170" x2="488" y2="110" stroke="#3b50c4" stroke-width="1.8" marker-end="url(#ah-bot)"/>
+        <line x1="410" y1="185" x2="488" y2="226" stroke="#3b50c4" stroke-width="1.8" marker-end="url(#ah-bot)"/>
+        <line x1="410" y1="200" x2="488" y2="340" stroke="#3b50c4" stroke-width="1.8" marker-end="url(#ah-bot)"/>
+        <text x="440" y="128" class="t ts tc" style="fill:#3b50c4">webhook</text>
+        <g>
+          <rect x="490" y="60" width="230" height="100" rx="12" fill="#fff" stroke="#3b50c4" stroke-width="1.5"/>
+          <circle cx="522" cy="94" r="16" fill="#e6e9fc" stroke="#3b50c4"/><text x="522" y="99" class="t tb tc" style="fill:#3b50c4">主</text>
+          <text x="548" y="99" class="t tb tl">主 bot</text><text x="708" y="99" class="t ts te">同步名单 · 转交</text>
+          <rect x="506" y="122" width="56" height="24" rx="12" fill="#f2e8fa"/><text x="534" y="138" class="t ts tc" style="fill:#8a4bb8">记忆</text>
+          <rect x="570" y="122" width="56" height="24" rx="12" fill="#f2e8fa"/><text x="598" y="138" class="t ts tc" style="fill:#8a4bb8">工具</text>
+          <rect x="634" y="122" width="74" height="24" rx="12" fill="#e2f1e8"/><text x="671" y="138" class="t ts tc" style="fill:#2f7a57">硬件插件</text>
+        </g>
+        <g>
+          <rect x="490" y="176" width="230" height="100" rx="12" fill="#fff" stroke="#3b50c4" stroke-width="1.5"/>
+          <circle cx="522" cy="210" r="16" fill="#e6e9fc" stroke="#3b50c4"/><text x="522" y="215" class="t tb tc" style="fill:#3b50c4">助</text>
+          <text x="548" y="215" class="t tb tl">助理</text><text x="708" y="215" class="t ts te">聊天任务</text>
+          <rect x="506" y="238" width="56" height="24" rx="12" fill="#f2e8fa"/><text x="534" y="254" class="t ts tc" style="fill:#8a4bb8">记忆</text>
+          <rect x="570" y="238" width="56" height="24" rx="12" fill="#f2e8fa"/><text x="598" y="254" class="t ts tc" style="fill:#8a4bb8">工具</text>
+          <rect x="634" y="238" width="74" height="24" rx="12" fill="#e2f1e8"/><text x="671" y="254" class="t ts tc" style="fill:#2f7a57">硬件插件</text>
+        </g>
+        <g>
+          <rect x="490" y="292" width="230" height="100" rx="12" fill="#fff" stroke="#3b50c4" stroke-width="1.5"/>
+          <circle cx="522" cy="326" r="16" fill="#e6e9fc" stroke="#3b50c4"/><text x="522" y="331" class="t tb tc" style="fill:#3b50c4">写</text>
+          <text x="548" y="331" class="t tb tl">写作 · 管家…</text><text x="708" y="331" class="t ts te">聊天任务</text>
+          <rect x="506" y="354" width="56" height="24" rx="12" fill="#f2e8fa"/><text x="534" y="370" class="t ts tc" style="fill:#8a4bb8">记忆</text>
+          <rect x="570" y="354" width="56" height="24" rx="12" fill="#f2e8fa"/><text x="598" y="370" class="t ts tc" style="fill:#8a4bb8">工具</text>
+          <rect x="634" y="354" width="74" height="24" rx="12" fill="#e2f1e8"/><text x="671" y="370" class="t ts tc" style="fill:#2f7a57">硬件插件</text>
+        </g>
+        <path d="M480 404 C 440 414 360 400 330 352" fill="none" stroke="#2f7a57" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#ah-relay)"/>
+        <text x="400" y="414" class="t ts tc" style="fill:#2f7a57">回复和动作经插件回来</text>
+      </svg>
+    </div>
+    <figcaption>中转服务是整套东西的中心：记着 bot 名单和每个 bot 的聊天记录，保管密钥，替硬件收发消息。</figcaption>
+  </figure>
+</section>
+
+<section>
+  <span class="eyebrow">完整流程</span>
+  <h2>一段对话从头到尾</h2>
+  <p>以“切到助理，问明天上午的安排，再让它改时间”为例。横着看是谁在做事，竖着看是先后顺序。手机上可以左右滑动看全图。</p>
+  <figure>
+    <div class="fig wide">
+      <svg viewBox="0 0 900 690" role="img" aria-label="时序流程图：你选助理并说话，硬件发到中转服务，中转记进聊天记录并带上最近对话触发助理，助理读记忆用工具后用 device_reply 回复，硬件取回显示并提醒你，你接着说就回到第三步循环，最后助理把值得记的写进记忆">
+        <rect x="25" y="16" width="130" height="40" rx="10" fill="#eef0ec" stroke="#1b1e21"/><text x="90" y="41" class="t tb tc">你</text>
+        <rect x="185" y="16" width="130" height="40" rx="10" fill="#fbeedd" stroke="#c46b14"/><text x="250" y="41" class="t tb tc" style="fill:#c46b14">硬件</text>
+        <rect x="365" y="16" width="130" height="40" rx="10" fill="#e2f1e8" stroke="#2f7a57"/><text x="430" y="41" class="t tb tc" style="fill:#2f7a57">中转服务</text>
+        <rect x="545" y="16" width="130" height="40" rx="10" fill="#e6e9fc" stroke="#3b50c4"/><text x="610" y="41" class="t tb tc" style="fill:#3b50c4">「助理」bot</text>
+        <rect x="725" y="16" width="130" height="40" rx="10" fill="#f2e8fa" stroke="#8a4bb8"/><text x="790" y="41" class="t tb tc" style="fill:#8a4bb8">记忆与工具</text>
+        <g stroke="#cfd3cc" stroke-dasharray="4 4">
+          <line x1="90" y1="56" x2="90" y2="680"/><line x1="250" y1="56" x2="250" y2="680"/><line x1="430" y1="56" x2="430" y2="680"/><line x1="610" y1="56" x2="610" y2="680"/><line x1="790" y1="56" x2="790" y2="680"/>
+        </g>
+        <rect x="545" y="312" width="330" height="136" rx="10" fill="#e6e9fc" opacity=".6"/>
+        <text x="866" y="442" class="t ts te" style="fill:#3b50c4">bot 处理：几秒到几十秒</text>
+        <rect x="20" y="186" width="430" height="400" rx="12" fill="none" stroke="#c46b14" stroke-dasharray="3 5" opacity=".7"/>
+        <text x="28" y="604" class="t ts" style="fill:#c46b14">虚线框里的 ③ 到 ⑩，你每说一句就走一遍</text>
+
+        <line x1="90" y1="100" x2="246" y2="100" stroke="#1b1e21" stroke-width="1.6" marker-end="url(#ah)"/>
+        <text x="170" y="92" class="t tc">① 在列表里选「助理」</text>
+        <line x1="90" y1="146" x2="246" y2="146" stroke="#1b1e21" stroke-width="1.6" marker-end="url(#ah)"/>
+        <text x="170" y="138" class="t tc">② 说：明天上午有什么安排？</text>
+        <line x1="250" y1="210" x2="426" y2="210" stroke="#c46b14" stroke-width="1.8" marker-end="url(#ah-hw)"/>
+        <text x="340" y="202" class="t tc">③ POST /send {bot, text}</text>
+        <path d="M430 240 h46 v22 h-42" fill="none" stroke="#2f7a57" stroke-width="1.6" marker-end="url(#ah-relay)"/>
+        <text x="484" y="256" class="t">④ 记进聊天记录 · 带上最近 10 条 · 它在忙就先排队</text>
+        <line x1="430" y1="292" x2="606" y2="292" stroke="#2f7a57" stroke-width="1.8" marker-end="url(#ah-relay)"/>
+        <text x="520" y="284" class="t tc">⑤ 触发助理（带着对话）</text>
+        <line x1="610" y1="338" x2="786" y2="338" stroke="#3b50c4" stroke-width="1.8" marker-end="url(#ah-bot)"/>
+        <text x="700" y="330" class="t tc">⑥ 读记忆：习惯、项目、联系人</text>
+        <line x1="610" y1="384" x2="786" y2="384" stroke="#3b50c4" stroke-width="1.8" marker-end="url(#ah-bot)"/>
+        <text x="700" y="376" class="t tc">⑦ 查日历 / 邮件 / 操作电脑</text>
+        <line x1="610" y1="430" x2="434" y2="430" stroke="#3b50c4" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#ah-bot)"/>
+        <text x="520" y="422" class="t tc">⑧ 插件 device_reply 回复</text>
+        <line x1="250" y1="476" x2="426" y2="476" stroke="#c46b14" stroke-width="1.8" marker-end="url(#ah-hw)"/>
+        <text x="340" y="468" class="t tc">⑨ 每 2 秒取一次 /inbox</text>
+        <line x1="430" y1="518" x2="254" y2="518" stroke="#2f7a57" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#ah-relay)"/>
+        <text x="340" y="510" class="t tc">返回新回复</text>
+        <line x1="250" y1="564" x2="94" y2="564" stroke="#c46b14" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#ah-hw)"/>
+        <text x="170" y="556" class="t tc">⑩ 显示回复 · 亮灯提醒</text>
+        <line x1="90" y1="636" x2="246" y2="636" stroke="#1b1e21" stroke-width="1.6" marker-end="url(#ah)"/>
+        <text x="170" y="628" class="t tc">⑪ 接着说：电话会推到下午</text>
+        <text x="262" y="640" class="t" style="fill:#c46b14">→ 回到 ③，想聊多久聊多久</text>
+        <line x1="610" y1="664" x2="786" y2="664" stroke="#8a4bb8" stroke-width="1.8" marker-end="url(#ah-mem)"/>
+        <text x="700" y="656" class="t tc">⑫ 值得记的写进记忆</text>
+      </svg>
+    </div>
+    <figcaption>实线是主动发起，虚线是返回结果。⑤ 到 ⑧ 在 Grok Bot 那边，花的是你的订阅额度。bot 每次运行都是新的一轮，能接上前面的话，靠的是 ④ 带过去的最近对话和它自己的记忆。</figcaption>
+  </figure>
+</section>
+
+<section>
+  <span class="eyebrow">bot 名单</span>
+  <h2>硬件怎么知道你有哪些 bot</h2>
+  <figure>
+    <div class="fig wide">
+      <svg viewBox="0 0 760 210" role="img" aria-label="名单流程：自动同步是硬件按刷新，中转触发主 bot 的同步名单，主 bot 用 device_bots 上报，硬件显示列表；兜底是手写 bots.json，中转直接给硬件">
+        <text x="10" y="18" class="t tb" style="fill:#2f7a57">自动同步（主 bot 看得到其他 bot 时）</text>
+        <rect x="10" y="30" width="150" height="60" rx="12" fill="#fbeedd" stroke="#c46b14"/>
+        <text x="85" y="56" class="t tb tc">硬件按「刷新」</text><text x="85" y="76" class="t ts tc mono">/refresh-bots</text>
+        <line x1="160" y1="60" x2="206" y2="60" stroke="#1b1e21" stroke-width="1.6" marker-end="url(#ah)"/>
+        <rect x="210" y="30" width="150" height="60" rx="12" fill="#e6e9fc" stroke="#3b50c4"/>
+        <text x="285" y="56" class="t tb tc">主 bot 收到</text><text x="285" y="76" class="t ts tc">「同步名单」</text>
+        <line x1="360" y1="60" x2="406" y2="60" stroke="#1b1e21" stroke-width="1.6" marker-end="url(#ah)"/>
+        <rect x="410" y="30" width="150" height="60" rx="12" fill="#e2f1e8" stroke="#2f7a57"/>
+        <text x="485" y="56" class="t tb tc">device_bots</text><text x="485" y="76" class="t ts tc">名字 + 一句话介绍</text>
+        <line x1="560" y1="60" x2="606" y2="60" stroke="#1b1e21" stroke-width="1.6" marker-end="url(#ah)"/>
+        <rect x="610" y="30" width="140" height="60" rx="12" fill="#fbeedd" stroke="#c46b14"/>
+        <text x="680" y="56" class="t tb tc">硬件显示列表</text><text x="680" y="76" class="t ts tc mono">/bots</text>
+
+        <text x="10" y="128" class="t tb" style="fill:#b3392a">兜底：手写名单</text>
+        <rect x="10" y="140" width="150" height="60" rx="12" fill="#fbe6e1" stroke="#b3392a" stroke-dasharray="5 4"/>
+        <text x="85" y="166" class="t tc">主 bot 看不到</text><text x="85" y="186" class="t tc">其他 bot</text>
+        <line x1="160" y1="170" x2="206" y2="170" stroke="#1b1e21" stroke-width="1.6" marker-end="url(#ah)"/>
+        <rect x="210" y="140" width="150" height="60" rx="12" fill="#fff" stroke="#2f7a57"/>
+        <text x="285" y="166" class="t tb tc mono">bots.json</text><text x="285" y="186" class="t ts tc">手写名字和介绍</text>
+        <line x1="360" y1="170" x2="406" y2="170" stroke="#1b1e21" stroke-width="1.6" marker-end="url(#ah)"/>
+        <rect x="410" y="140" width="150" height="60" rx="12" fill="#e2f1e8" stroke="#2f7a57"/>
+        <text x="485" y="166" class="t tb tc">中转读名单</text><text x="485" y="186" class="t ts tc">开机时载入</text>
+        <line x1="560" y1="170" x2="606" y2="170" stroke="#1b1e21" stroke-width="1.6" marker-end="url(#ah)"/>
+        <rect x="610" y="140" width="140" height="60" rx="12" fill="#fbeedd" stroke="#c46b14"/>
+        <text x="680" y="166" class="t tb tc">硬件显示列表</text><text x="680" y="186" class="t ts tc mono">/bots</text>
+      </svg>
+    </div>
+    <figcaption>两条路可以同时用：bots.json 里写好常用的，主 bot 同步来的会补进列表。同步来的 bot 如果在 bots.json 里没有地址，消息会交给主 bot 转交。</figcaption>
+  </figure>
+</section>
+
+<section>
+  <span class="eyebrow">它在忙的时候你又说了话</span>
+  <h2>新的话先排队，回完一起发</h2>
+  <figure>
+    <div class="fig wide">
+      <svg viewBox="0 0 760 170" role="img" aria-label="时间线：你说推到下午后助理开始处理；处理中你又说了两句，先排队；助理回复后，中转把排队的话随最近对话一起再发一轮">
+        <line x1="40" y1="120" x2="720" y2="120" stroke="#dde0d9" stroke-width="2" marker-end="url(#ah-mu)"/>
+        <text x="720" y="140" class="t ts te">时间</text>
+        <rect x="100" y="72" width="300" height="26" rx="6" fill="#e6e9fc"/>
+        <text x="250" y="90" class="t tc" style="fill:#3b50c4">助理处理第一句</text>
+        <circle cx="90" cy="120" r="6" fill="#c46b14"/>
+        <text x="90" y="142" class="t ts tc">你：推到下午</text>
+        <circle cx="190" cy="120" r="6" fill="#fff" stroke="#c46b14" stroke-width="2" stroke-dasharray="2 2"/>
+        <text x="190" y="142" class="t ts tc">你：顺便约王总</text>
+        <circle cx="290" cy="120" r="6" fill="#fff" stroke="#c46b14" stroke-width="2" stroke-dasharray="2 2"/>
+        <text x="290" y="142" class="t ts tc">你：改成 3 点</text>
+        <text x="240" y="162" class="t ts tc" style="fill:#c46b14">这两句先排队</text>
+        <circle cx="400" cy="120" r="6" fill="#3b50c4"/>
+        <text x="400" y="62" class="t ts tc" style="fill:#3b50c4">助理回复</text>
+        <circle cx="450" cy="120" r="6" fill="#2f7a57"/>
+        <text x="450" y="142" class="t ts tc" style="fill:#2f7a57">中转一起发出</text>
+        <rect x="460" y="72" width="250" height="26" rx="6" fill="#e6e9fc"/>
+        <text x="585" y="90" class="t tc" style="fill:#3b50c4">带着两句新话，再跑一轮</text>
+      </svg>
+    </div>
+    <figcaption>这样不会一句话触发一次，省额度；bot 也能一次看到你补充的全部内容。</figcaption>
+  </figure>
+</section>
+
+<section>
+  <span class="eyebrow">bot 怎么判断</span>
+  <h2>每收到一句话，bot 按这个顺序走</h2>
+  <figure>
+    <div class="fig wide">
+      <svg viewBox="0 0 760 360" role="img" aria-label="判断流程图：收到你的话后先看是否要花钱或替你对外发消息；是的话先回复说明并等你回复确认；否则直接用记忆和工具去做，用 device_reply 回复，值得记住的写进记忆">
+        <rect x="10" y="150" width="130" height="44" rx="22" fill="#eef0ec" stroke="#1b1e21"/>
+        <text x="75" y="177" class="t tc">收到你的话</text>
+        <line x1="140" y1="172" x2="158" y2="172" stroke="#1b1e21" stroke-width="1.6" marker-end="url(#ah)"/>
+        <polygon points="250,122 340,172 250,222 160,172" fill="#fbeedd" stroke="#c46b14" stroke-width="1.5"/>
+        <text x="250" y="167" class="t tc" style="font-size:12px">要花钱或</text>
+        <text x="250" y="185" class="t tc" style="font-size:12px">替你对外发消息？</text>
+        <path d="M250 122 V66 H366" fill="none" stroke="#b3392a" stroke-width="1.6" marker-end="url(#ah)"/>
+        <text x="262" y="100" class="t tb" style="fill:#b3392a">是</text>
+        <path d="M250 222 V256 H366" fill="none" stroke="#2f7a57" stroke-width="1.6" marker-end="url(#ah)"/>
+        <text x="262" y="244" class="t tb" style="fill:#2f7a57">否</text>
+        <rect x="370" y="40" width="180" height="52" rx="10" fill="#fff" stroke="#3b50c4" stroke-width="1.5"/>
+        <text x="460" y="62" class="t tc">device_reply 说明</text>
+        <text x="460" y="81" class="t tc">打算做什么、花多少</text>
+        <line x1="550" y1="66" x2="576" y2="66" stroke="#1b1e21" stroke-width="1.6" marker-end="url(#ah)"/>
+        <rect x="580" y="40" width="170" height="52" rx="10" fill="#fff" stroke="#c46b14" stroke-width="1.5"/>
+        <text x="665" y="62" class="t tc">等你在对话里</text>
+        <text x="665" y="81" class="t tc">回复「确认」</text>
+        <path d="M665 92 V160 H460 V226" fill="none" stroke="#8a9096" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#ah-mu)"/>
+        <text x="562" y="152" class="t ts tc">你确认后下一轮接着做</text>
+        <rect x="370" y="230" width="180" height="52" rx="10" fill="#fff" stroke="#3b50c4" stroke-width="1.5"/>
+        <text x="460" y="252" class="t tc">直接去做</text>
+        <text x="460" y="271" class="t tc">用记忆和工具</text>
+        <text x="460" y="304" class="t ts tc">要很久的事，先回一句“在查了”</text>
+        <line x1="550" y1="256" x2="576" y2="256" stroke="#1b1e21" stroke-width="1.6" marker-end="url(#ah)"/>
+        <rect x="580" y="230" width="170" height="52" rx="10" fill="#fff" stroke="#2f7a57" stroke-width="1.5"/>
+        <text x="665" y="252" class="t tc">device_reply 回复</text>
+        <text x="665" y="271" class="t tc">长内容带标题、分段</text>
+        <line x1="665" y1="282" x2="665" y2="298" stroke="#1b1e21" stroke-width="1.6" marker-end="url(#ah)"/>
+        <rect x="580" y="302" width="170" height="48" rx="10" fill="#f2e8fa" stroke="#8a4bb8" stroke-width="1.5"/>
+        <text x="665" y="323" class="t tc">有新偏好、新约定</text>
+        <text x="665" y="341" class="t tc">写进记忆</text>
+      </svg>
+    </div>
+    <figcaption>这套规矩写在第 1 步的任务说明里，bot 每次运行都会照着做。</figcaption>
+  </figure>
+</section>
+
+<section>
+  <span class="eyebrow">bot 主动找你</span>
+  <h2>不用你先开口，bot 也能发消息、控制硬件</h2>
+  <figure>
+    <div class="fig wide">
+      <svg viewBox="0 0 760 120" role="img" aria-label="主动消息流程：定时任务每天八点触发，bot 看今天日程，用 device_reply 发提醒并亮黄灯，硬件对话框里出现新消息">
+        <rect x="10" y="25" width="150" height="70" rx="12" fill="#e6e9fc" stroke="#3b50c4"/>
+        <text x="85" y="55" class="t tb tc">定时任务</text><text x="85" y="76" class="t ts tc">每天 8:00</text>
+        <line x1="160" y1="60" x2="206" y2="60" stroke="#1b1e21" stroke-width="1.6" marker-end="url(#ah)"/>
+        <rect x="210" y="25" width="150" height="70" rx="12" fill="#f2e8fa" stroke="#8a4bb8"/>
+        <text x="285" y="55" class="t tb tc">看今天日程</text><text x="285" y="76" class="t ts tc">记忆 + 日历</text>
+        <line x1="360" y1="60" x2="406" y2="60" stroke="#1b1e21" stroke-width="1.6" marker-end="url(#ah)"/>
+        <rect x="410" y="25" width="150" height="70" rx="12" fill="#e2f1e8" stroke="#2f7a57"/>
+        <text x="485" y="55" class="t tb tc">device_reply</text><text x="485" y="76" class="t ts tc">发提醒 · 有会亮黄灯</text>
+        <line x1="560" y1="60" x2="606" y2="60" stroke="#1b1e21" stroke-width="1.6" marker-end="url(#ah)"/>
+        <rect x="610" y="25" width="140" height="70" rx="12" fill="#fbeedd" stroke="#c46b14"/>
+        <text x="680" y="55" class="t tb tc">硬件</text><text x="680" y="76" class="t ts tc">对话框出现新消息</text>
+      </svg>
+    </div>
+    <figcaption>给某个 bot 再建一个定时触发的例行任务。你看到提醒后直接回复，就接上了和它的对话。</figcaption>
+  </figure>
+</section>
+
+<section>
+  <span class="eyebrow">依据</span>
+  <h2>这些说法从哪来</h2>
+  <div class="pair">
+    <div>
+      <h3>官方文档和应用代码里有的<span class="tag seen">已确认</span></h3>
+      <ul class="plain">
+        <li>例行任务可以用 webhook 触发：<code>POST</code> 到任务地址，请求头 <code>Authorization: Bearer 密钥</code>，可以带一段 JSON</li>
+        <li>返回 200 只代表“已开始”，答案不会原路返回，会出现在 bot 的聊天里</li>
+        <li>每个任务每小时最多跑 200 次，整个账号每小时 300 次</li>
+        <li>bot 跑在云端电脑上，你的电脑关了也照样跑；远程插件从 Cursor 的服务器去连</li>
+        <li>插件和连接的 App 是账号级的，所有 bot 共用</li>
+        <li>一个账号可以有多个 bot，主 bot 负责协调；bot 之间可以互发消息</li>
+        <li>语音通话、语音留言、听写都只在它自己的 App 里</li>
+      </ul>
+    </div>
+    <div>
+      <h3>按设计推断，要实测<span class="tag guess">待确认</span></h3>
+      <ul class="plain">
+        <li>主 bot 能不能把为你工作的 bot 列全</li>
+        <li>被转交的 bot 会不会用 device_reply 回到硬件</li>
+        <li>webhook 带进去的 JSON，bot 是不是原样看得到</li>
+        <li>例行任务运行时是不是用得上这个 bot 的记忆（文档没明说）</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">动手做 · 第一阶段</span>
+  <h2>六步做出聊天版</h2>
+  <div class="steps">
+
+    <div class="step bot">
+      <div class="step-head"><span class="step-num">第 1 步</span><h3>给每个 bot 建“硬件聊天”例行任务</h3><span class="where bot">Grok Bot 应用</span></div>
+      <figure>
+        <div class="fig wide">
+          <svg viewBox="0 0 760 290" role="img" aria-label="示意图：Grok Bot 应用左侧选中助理，右侧新建例行任务，名称填硬件聊天，触发方式选 Webhook，下面填任务说明">
+            <rect x="10" y="10" width="740" height="270" rx="12" fill="#fff" stroke="#dde0d9"/>
+            <circle cx="30" cy="29" r="5" fill="#e5e7e2"/><circle cx="46" cy="29" r="5" fill="#e5e7e2"/><circle cx="62" cy="29" r="5" fill="#e5e7e2"/>
+            <rect x="650" y="19" width="90" height="20" rx="10" fill="#fbe6e1"/><text x="695" y="33" class="t ts tc" style="fill:#b3392a">示意图</text>
+            <line x1="10" y1="48" x2="750" y2="48" stroke="#dde0d9"/>
+            <path d="M10 48 H160 V280 H22 A12 12 0 0 1 10 268 Z" fill="#f4f5f1"/>
+            <rect x="20" y="62" width="130" height="32" rx="8" fill="#e6e9fc"/>
+            <circle cx="38" cy="78" r="8" fill="#3b50c4"/><text x="54" y="83" class="t tb" style="fill:#3b50c4">助理</text>
+            <circle cx="38" cy="118" r="8" fill="#c7cdea"/><text x="54" y="123" class="t">写作</text>
+            <circle cx="38" cy="158" r="8" fill="#c7cdea"/><text x="54" y="163" class="t">管家</text>
+            <circle cx="38" cy="198" r="8" fill="#c7cdea"/><text x="54" y="203" class="t">主 bot</text>
+            <text x="190" y="84" class="t tb" style="font-size:15px">新建例行任务</text>
+            <text x="190" y="118" class="t ts">名称</text>
+            <rect x="190" y="126" width="240" height="30" rx="6" fill="#fff" stroke="#dde0d9"/>
+            <text x="202" y="146" class="t">硬件聊天</text>
+            <text x="460" y="118" class="t ts">触发方式</text>
+            <rect x="460" y="126" width="260" height="30" rx="6" fill="#e6e9fc" stroke="#3b50c4" stroke-width="1.5"/>
+            <text x="472" y="146" class="t" style="fill:#3b50c4">Webhook</text>
+            <text x="704" y="146" class="t" style="fill:#3b50c4">▾</text>
+            <text x="190" y="184" class="t ts">任务说明</text>
+            <rect x="190" y="192" width="530" height="72" rx="6" fill="#fff" stroke="#dde0d9"/>
+            <text x="202" y="214" class="t ts" style="fill:#1b1e21">你叫「助理」。我在用自己的硬件和你聊天……</text>
+            <rect x="202" y="228" width="420" height="8" rx="4" fill="#eceee9"/>
+            <rect x="202" y="244" width="300" height="8" rx="4" fill="#eceee9"/>
+          </svg>
+        </div>
+        <figcaption>示意图。官方文档的做法是让 bot 自己给例行任务加 webhook 触发，再到桌面版打开这个例行任务，在 Webhook 那一栏看地址和密钥。菜单名称以应用里实际显示的为准。</figcaption>
+      </figure>
+      <p><b>普通 bot（助理、写作、管家……）</b>每个都建一个，任务说明贴这段，把「助理」换成它的名字：</p>
+      <div class="code prompt"><div class="code-bar"><span>普通 bot 的任务说明</span><button type="button" data-copy>复制</button></div><pre>你叫「助理」。我在用自己的硬件和你聊天。这次触发带进来的内容里有我们最近的对话，以及这次要你回应的话（可能是一句，也可能是你忙的时候我连着说的几句）。
+
+1. 接着对话往下聊。先看你对我的记忆，按我的情况理解我的话。
+2. 需要查资料、看邮件和日历、操作电脑的，直接去做。
+3. 要花钱，或者要替我给别人发消息的，先别做。用 device_reply 说清楚打算做什么，等我回复“确认”再做。
+4. 所有回复都用 device_reply，bot 参数填「助理」。短的一两句；长内容（摘要、稿子、清单）第一行写标题，正文分段，方便我在小屏幕上翻页。
+5. 要花很久的事，先用 device_reply 回一句“在查了”并设 done=false，做完再正式回复。
+6. 有急事用 device_led 亮红灯。想知道硬件状态用 device_read。
+7. 对话里出现值得长期记住的信息（新的偏好、约定、截止时间），记到记忆里。</pre></div>
+      <p><b>主 bot</b>多建一个，负责同步名单和转交。没有主 bot 也能用，名单就靠手写。</p>
+      <div class="code prompt"><div class="code-bar"><span>主 bot 的任务说明</span><button type="button" data-copy>复制</button></div><pre>你是我的主 bot。我在用自己的硬件和 bot 们聊天，这次触发带进来的内容里有我的话。
+
+1. 如果内容是“【同步名单】”：列出为我工作的所有 bot（包括你自己），每个写名字和一句话介绍，用 device_bots 发给硬件，然后结束。
+2. 如果内容开头是“【转交给 X】”：把后面的对话交给名叫 X 的 bot 处理，告诉它回复时用 device_reply，bot 参数填 X。
+3. 其他情况你自己接着聊，按普通 bot 的规矩来，回复用 device_reply，bot 参数填「主 bot」。</pre></div>
+    </div>
+
+    <div class="step bot">
+      <div class="step-head"><span class="step-num">第 2 步</span><h3>把地址和密钥记进 bots.json</h3><span class="where relay">中转服务目录</span></div>
+      <figure>
+        <div class="fig wide">
+          <svg viewBox="0 0 760 150" role="img" aria-label="示意图：各个 bot 任务的地址和密钥都汇总到中转服务里的 bots.json，硬件固件里不放任何密钥">
+            <rect x="10" y="12" width="140" height="34" rx="8" fill="#e6e9fc" stroke="#3b50c4"/><text x="80" y="34" class="t tc">主 bot 任务</text>
+            <rect x="10" y="58" width="140" height="34" rx="8" fill="#e6e9fc" stroke="#3b50c4"/><text x="80" y="80" class="t tc">助理任务</text>
+            <rect x="10" y="104" width="140" height="34" rx="8" fill="#e6e9fc" stroke="#3b50c4"/><text x="80" y="126" class="t tc">写作任务 …</text>
+            <line x1="150" y1="29" x2="256" y2="62" stroke="#3b50c4" stroke-width="1.6" marker-end="url(#ah-bot)"/>
+            <line x1="150" y1="75" x2="256" y2="75" stroke="#3b50c4" stroke-width="1.6" marker-end="url(#ah-bot)"/>
+            <line x1="150" y1="121" x2="256" y2="88" stroke="#3b50c4" stroke-width="1.6" marker-end="url(#ah-bot)"/>
+            <text x="204" y="20" class="t ts tc">地址 + 密钥</text>
+            <rect x="260" y="40" width="180" height="70" rx="12" fill="#e2f1e8" stroke="#2f7a57" stroke-width="1.5"/>
+            <text x="350" y="70" class="t tb tc mono" style="fill:#2f7a57">bots.json</text>
+            <text x="350" y="92" class="t ts tc">只放在中转服务</text>
+            <line x1="440" y1="75" x2="540" y2="75" stroke="#8a9096" stroke-dasharray="5 4"/>
+            <circle cx="490" cy="75" r="12" fill="#fff" stroke="#b3392a"/>
+            <text x="490" y="80" class="t tb tc" style="fill:#b3392a">✕</text>
+            <rect x="540" y="40" width="210" height="70" rx="12" fill="#fbe6e1" stroke="#b3392a" stroke-dasharray="5 4"/>
+            <text x="645" y="70" class="t tb tc">硬件固件</text>
+            <text x="645" y="92" class="t ts tc">不放任何密钥，只放硬件口令</text>
+          </svg>
+        </div>
+      </figure>
+      <p><code>_主bot</code> 这一项可以不填；不填就不能自动同步名单和转交。<code>intro</code> 是显示在硬件列表上的一句话介绍。</p>
+      <div class="code"><div class="code-bar"><span>bots.json</span><button type="button" data-copy>复制</button></div><pre>{
+  "_主bot": { "url": "主 bot 任务的回调地址", "key": "主 bot 任务的密钥" },
+  "助理": { "url": "助理任务的回调地址", "key": "助理任务的密钥", "intro": "日程、邮件、杂事" },
+  "写作": { "url": "写作任务的回调地址", "key": "写作任务的密钥", "intro": "写稿、润色" },
+  "管家": { "url": "管家任务的回调地址", "key": "管家任务的密钥", "intro": "家里设备、提醒" }
+}</pre></div>
+      <p>调用方式以界面上 Webhook 那一栏为准。官方例行任务文档写的是 <code>Authorization: Bearer 密钥</code>；如果你的界面显示的是签名方式（webhook-signature），按界面改第 4 步代码里标了“以界面为准”的两处。</p>
+    </div>
+
+    <div class="step relay">
+      <div class="step-head"><span class="step-num">第 3 步</span><h3>准备运行环境</h3><span class="where relay">你的电脑或云服务器</span></div>
+      <p>中转服务要一直开着，硬件得能连到它。先放在自己的 Mac 上，和硬件连同一个 Wi‑Fi 就能测。</p>
+      <div class="code"><div class="code-bar"><span>终端</span><button type="button" data-copy>复制</button></div><pre>mkdir grokbot-relay && cd grokbot-relay
+python3 -m venv .venv && source .venv/bin/activate
+pip install fastapi uvicorn httpx "mcp[cli]&lt;2"</pre></div>
+      <p>Python 要 3.10 或更新。MCP 库要装 1.x 版本：2.x 改了名字，第 5 步的代码在 2.x 上跑不起来。</p>
+    </div>
+
+    <div class="step relay">
+      <div class="step-head"><span class="step-num">第 4 步</span><h3>写中转服务</h3><span class="where relay">relay.py</span></div>
+      <p>它做五件事：管 bot 名单、给每个 bot 记聊天记录、把你的话连同最近对话发给 bot、bot 在忙时让新消息排队、把回复交给硬件。所有请求都要带硬件口令（你自己编的一串随机字符）。</p>
+      <div class="code"><div class="code-bar"><span>relay.py</span><button type="button" data-copy>复制</button></div><pre>import os, json, time, httpx
+from fastapi import FastAPI, Header, HTTPException
+from pydantic import BaseModel
+
+CONFIG = json.load(open("bots.json", encoding="utf-8"))
+ROUTER = CONFIG.pop("_主bot", None)       <span class="c"># 可选：主 bot，用来同步名单和转交</span>
+DEVICE_TOKEN = os.environ["DEVICE_TOKEN"]
+HISTORY = 10          <span class="c"># 每次带给 bot 的最近对话条数</span>
+BUSY_TIMEOUT = 180    <span class="c"># bot 超过 3 分钟没回，就不再算它在忙</span>
+MAX_PER_HOUR = 150    <span class="c"># 官方上限：每个任务每小时 200 次，整个账号 300 次</span>
+
+app = FastAPI()
+roster = {name: c.get("intro", "") for name, c in CONFIG.items()}  <span class="c"># bot 名单</span>
+chats, pending, busy_since = {}, {}, {}   <span class="c"># 聊天记录 / 还没回应的话 / 开始忙的时间</span>
+inbox, commands, state, fired = [], [], {}, []
+
+class Send(BaseModel):
+    bot: str
+    text: str
+
+class Reply(BaseModel):
+    bot: str
+    text: str
+    done: bool = True     <span class="c"># False 表示只是报进度，bot 还在忙</span>
+
+class Roster(BaseModel):
+    bots: list[dict]
+
+class Command(BaseModel):
+    bot: str
+    action: str           <span class="c"># led / sound</span>
+    value: str = ""
+
+def check(token: str):
+    if token != DEVICE_TOKEN:
+        raise HTTPException(401, "硬件口令不对")
+
+def is_busy(bot: str) -&gt; bool:
+    return time.time() - busy_since.get(bot, 0) &lt; BUSY_TIMEOUT
+
+def log(bot: str, who: str, text: str):
+    chats.setdefault(bot, []).append(
+        {"from": who, "text": text, "time": time.strftime("%H:%M")})
+
+async def post_webhook(target: dict, text: str):
+    now = time.time()
+    fired[:] = [t for t in fired if now - t &lt; 3600]
+    if len(fired) &gt;= MAX_PER_HOUR:
+        raise HTTPException(429, "这一小时聊得太多了，稍后再试")
+    fired.append(now)
+    async with httpx.AsyncClient(timeout=20) as c:
+        r = await c.post(
+            target["url"],
+            headers={"Authorization": f"Bearer {target['key']}"},  <span class="c"># 以界面为准</span>
+            json={"context": text},                                <span class="c"># 以界面为准</span>
+        )
+    if not r.is_success:
+        raise HTTPException(502, f"Grok Bot 没接这次请求（{r.status_code}）")
+
+async def wake(bot: str):
+    """把最近的对话和还没回应的话一起带给 bot，让它接着聊"""
+    lines = [f"{m['from']}：{m['text']}" for m in chats[bot][-HISTORY:]]
+    todo = pending.pop(bot, [])
+    text = (f"你是「{bot}」。下面是我们最近的对话（按时间先后）：\n" + "\n".join(lines)
+            + "\n\n这次要回应的是我这几句：\n" + "\n".join(todo))
+    if bot in CONFIG:
+        target = CONFIG[bot]
+    elif ROUTER:                          <span class="c"># 名单里有、但没有自己的地址，交给主 bot 转</span>
+        target, text = ROUTER, f"【转交给 {bot}】\n{text}"
+    else:
+        raise HTTPException(404, f"没有「{bot}」的地址，在 bots.json 里补上")
+    busy_since[bot] = time.time()
+    await post_webhook(target, text)
+
+<span class="c"># ---------- 硬件用 ----------</span>
+@app.get("/bots")
+def list_bots(x_device_token: str = Header("")):
+    check(x_device_token)
+    return {"bots": [{"name": n, "intro": i, "busy": is_busy(n)} for n, i in roster.items()]}
+
+@app.post("/refresh-bots")
+async def refresh_bots(x_device_token: str = Header("")):
+    check(x_device_token)
+    if not ROUTER:
+        return {"ok": False, "reason": "没配主 bot，名单以 bots.json 为准"}
+    await post_webhook(ROUTER, "【同步名单】")
+    return {"ok": True}
+
+@app.post("/send")
+async def send(m: Send, x_device_token: str = Header("")):
+    check(x_device_token)
+    if m.bot not in roster:
+        raise HTTPException(404, f"名单里没有「{m.bot}」")
+    log(m.bot, "我", m.text)
+    pending.setdefault(m.bot, []).append(m.text)   <span class="c"># 还没回应的话</span>
+    if is_busy(m.bot):                    <span class="c"># 它在忙，等它回完再一起发</span>
+        return {"ok": True, "queued": True}
+    await wake(m.bot)
+    return {"ok": True, "queued": False}
+
+@app.get("/inbox")
+def get_inbox(x_device_token: str = Header("")):
+    check(x_device_token)
+    out = inbox[:]
+    inbox.clear()
+    return {"messages": out}
+
+@app.get("/history")
+def history(bot: str, x_device_token: str = Header("")):
+    check(x_device_token)
+    return {"messages": chats.get(bot, [])[-30:]}
+
+@app.get("/command")
+def get_command(x_device_token: str = Header("")):
+    check(x_device_token)
+    return commands.pop(0) if commands else {}
+
+@app.post("/state")
+def put_state(s: dict, x_device_token: str = Header("")):
+    check(x_device_token)
+    state.update(s)
+    state["更新时间"] = time.strftime("%H:%M:%S")
+    return {"ok": True}
+
+<span class="c"># ---------- 硬件插件用 ----------</span>
+@app.post("/reply")
+async def reply(m: Reply, x_device_token: str = Header("")):
+    check(x_device_token)
+    roster.setdefault(m.bot, "")
+    log(m.bot, m.bot, m.text)
+    inbox.append({"bot": m.bot, "text": m.text})
+    if m.done:
+        busy_since.pop(m.bot, None)
+        if pending.get(m.bot):            <span class="c"># 它忙的时候你又说了话</span>
+            await wake(m.bot)
+    return {"ok": True}
+
+@app.post("/roster")
+def set_roster(r: Roster, x_device_token: str = Header("")):
+    check(x_device_token)
+    for b in r.bots:
+        if b.get("name"):
+            roster[b["name"]] = b.get("intro", "")
+    return {"ok": True, "count": len(roster)}
+
+@app.post("/command")
+def put_command(c: Command, x_device_token: str = Header("")):
+    check(x_device_token)
+    commands.append(c.model_dump())
+    return {"ok": True}
+
+@app.get("/state")
+def get_state(x_device_token: str = Header("")):
+    check(x_device_token)
+    return state</pre></div>
+      <div class="code"><div class="code-bar"><span>终端：启动并自测</span><button type="button" data-copy>复制</button></div><pre>export DEVICE_TOKEN="自己编一串随机字符"
+uvicorn relay:app --host 0.0.0.0 --port 8080
+
+<span class="c"># 另开一个终端，假装自己是硬件</span>
+curl http://localhost:8080/bots -H "X-Device-Token: 你的硬件口令"
+curl -X POST http://localhost:8080/send -H "Content-Type: application/json" \
+  -H "X-Device-Token: 你的硬件口令" -d '{"bot":"助理","text":"明天上午我有什么安排"}'
+<span class="c"># 等第 5 步插件装好、助理回复后，取回复：</span>
+curl http://localhost:8080/inbox -H "X-Device-Token: 你的硬件口令"</pre></div>
+      <p>聊天记录存在内存里，重启中转服务就清空。想长期保存，可以以后改成存文件。</p>
+    </div>
+
+    <div class="step relay">
+      <div class="step-head"><span class="step-num">第 5 步</span><h3>硬件插件：bot 回复和控制硬件都靠它</h3><span class="where relay">device_mcp.py</span><span class="where bot">Grok Bot 设置</span></div>
+      <div class="acts">
+        <div><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M4 5h18v12H12l-5 4v-4H4z"/><path d="M8 10h10M8 13h6"/></svg><code>device_reply</code><span>把回复发进硬件上和它的对话框</span></div>
+        <div><svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="18" cy="8" r="3"/><path d="M3 20c0-3 2.5-5 5-5s5 2 5 5M13 20c0-3 2.5-5 5-5s5 2 5 5"/></svg><code>device_bots</code><span>主 bot 上报 bot 名单</span></div>
+        <div><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M13 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 13 3z"/><path d="M10 20h6M11 23h4"/></svg><code>device_led</code><span>灯设成红 / 绿 / 蓝 / 黄 / 关</span></div>
+        <div><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M6 18h14l-2-3v-5a5 5 0 0 0-10 0v5z"/><path d="M11 21a2 2 0 0 0 4 0"/></svg><code>device_sound</code><span>播提示音：完成、提醒、出错</span></div>
+        <div><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M3 19a10 10 0 0 1 20 0"/><path d="M13 19l5-7"/><circle cx="13" cy="19" r="1.5"/></svg><code>device_read</code><span>读硬件状态：温度、当前 bot</span></div>
+      </div>
+      <div class="code"><div class="code-bar"><span>device_mcp.py</span><button type="button" data-copy>复制</button></div><pre>import os, httpx, uvicorn
+from mcp.server.fastmcp import FastMCP
+
+RELAY = os.environ.get("RELAY_URL", "http://localhost:8080")
+H = {"X-Device-Token": os.environ["DEVICE_TOKEN"]}
+mcp = FastMCP("my-device", host="0.0.0.0", port=8090)
+
+def post(path: str, data: dict) -&gt; dict:
+    return httpx.post(f"{RELAY}{path}", headers=H, json=data, timeout=10).json()
+
+@mcp.tool()
+def device_reply(bot: str, text: str, done: bool = True) -&gt; str:
+    """把你的回复发到我硬件上和你的对话框里。bot 填你自己的名字。
+    这一轮说完了用 done=True；只是先报个进度（比如“在查了”）用 done=False。"""
+    post("/reply", {"bot": bot, "text": text, "done": done})
+    return "已发到硬件"
+
+@mcp.tool()
+def device_bots(bots: list[dict]) -&gt; str:
+    """上报为我工作的 bot 名单。每一项是 {"name": 名字, "intro": 一句话介绍}。"""
+    r = post("/roster", {"bots": bots})
+    return f"名单已更新，共 {r['count']} 个"
+
+@mcp.tool()
+def device_led(bot: str, color: str) -&gt; str:
+    """把硬件上的灯设成 red / green / blue / yellow / off。比如有急事亮红灯。"""
+    post("/command", {"bot": bot, "action": "led", "value": color})
+    return "已发到硬件"
+
+@mcp.tool()
+def device_sound(bot: str, name: str) -&gt; str:
+    """让硬件播放提示音：ding 表示完成，alert 表示提醒，error 表示出错。"""
+    post("/command", {"bot": bot, "action": "sound", "value": name})
+    return "已发到硬件"
+
+@mcp.tool()
+def device_read() -&gt; dict:
+    """读取硬件最近上报的状态，比如温度、当前选中的 bot、更新时间。"""
+    return httpx.get(f"{RELAY}/state", headers=H, timeout=10).json()
+
+class Guard:
+    """插件要露到公网，没带硬件口令的请求一律拒绝"""
+    def __init__(self, app):
+        self.app = app
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            token = dict(scope["headers"]).get(b"x-device-token", b"").decode()
+            if token != H["X-Device-Token"]:
+                await send({"type": "http.response.start", "status": 401, "headers": []})
+                await send({"type": "http.response.body", "body": b"unauthorized"})
+                return
+        await self.app(scope, receive, send)
+
+if __name__ == "__main__":
+    uvicorn.run(Guard(mcp.streamable_http_app()), host="0.0.0.0", port=8090)</pre></div>
+      <p>官方文档说得很清楚：bot 跑在云端电脑上，远程插件是从 Cursor 的服务器去连的，所以插件必须有一个公网 https 地址。插件是账号级的，装一次所有 bot 都能用。</p>
+      <div class="code"><div class="code-bar"><span>终端：启动插件并露出公网地址</span><button type="button" data-copy>复制</button></div><pre>export DEVICE_TOKEN="和中转服务同一个口令"
+python device_mcp.py
+
+<span class="c"># 另开一个终端（需要先装 cloudflared）</span>
+cloudflared tunnel --url http://localhost:8090
+<span class="c"># 它会打印一个 https://xxxx.trycloudflare.com 地址</span></pre></div>
+      <ol class="plain">
+        <li>Grok Bot 设置 → Connect apps → 最底下 <b>Add a custom connector</b></li>
+        <li>Name 填 <code>my-device</code>，Type 选 <b>Remote HTTPS</b></li>
+        <li>Server URL 填 <code>https://xxxx.trycloudflare.com/mcp</code></li>
+        <li>HTTP headers 加一行 <code>X-Device-Token: 你的硬件口令</code>，然后 Add plugin</li>
+      </ol>
+      <div class="note warn">trycloudflare 的临时地址每次重启都会变，跑通后换成 Cloudflare 账号下的固定隧道，或者把插件和中转服务放到一台有域名的云服务器上。</div>
+    </div>
+
+    <div class="step hw">
+      <div class="step-head"><span class="step-num">第 6 步</span><h3>硬件端：接线、列表、对话</h3><span class="where hw">ESP32 示例</span></div>
+      <figure>
+        <div class="fig wide">
+          <svg viewBox="0 0 760 280" role="img" aria-label="接线图：切换键接 GPIO0，刷新键接 GPIO14，LED 串 220 欧电阻接 GPIO2，蜂鸣器接 GPIO25，另一端都接 GND">
+            <rect x="290" y="40" width="180" height="200" rx="10" fill="#e8ece4" stroke="#1b1e21" stroke-width="1.5"/>
+            <text x="380" y="68" class="t tb tc">ESP32 开发板</text>
+            <rect x="335" y="98" width="90" height="70" rx="4" fill="#fff" stroke="#9aa09a"/>
+            <text x="380" y="138" class="t ts tc mono">ESP32-S3</text>
+            <rect x="360" y="232" width="40" height="14" rx="3" fill="#cfd3cc"/>
+            <text x="380" y="262" class="t ts tc">USB：供电 / 烧录 / 串口聊天</text>
+            <rect x="284" y="92" width="12" height="10" fill="#c46b14"/><text x="302" y="101" class="t ts mono">GPIO0</text>
+            <rect x="284" y="142" width="12" height="10" fill="#c46b14"/><text x="302" y="151" class="t ts mono">GPIO14</text>
+            <rect x="284" y="200" width="12" height="10" fill="#1b1e21"/><text x="302" y="209" class="t ts mono">GND</text>
+            <rect x="464" y="92" width="12" height="10" fill="#c46b14"/><text x="458" y="101" class="t ts te mono">GPIO2</text>
+            <rect x="464" y="142" width="12" height="10" fill="#c46b14"/><text x="458" y="151" class="t ts te mono">GPIO25</text>
+            <rect x="464" y="200" width="12" height="10" fill="#1b1e21"/><text x="458" y="209" class="t ts te mono">GND</text>
+            <rect x="60" y="79" width="130" height="36" rx="18" fill="#fbeedd" stroke="#c46b14"/><text x="125" y="102" class="t tc">切换键</text>
+            <rect x="60" y="129" width="130" height="36" rx="18" fill="#e2f1e8" stroke="#2f7a57"/><text x="125" y="152" class="t tc">刷新键</text>
+            <line x1="190" y1="97" x2="284" y2="97" stroke="#c46b14" stroke-width="2"/>
+            <line x1="190" y1="147" x2="284" y2="147" stroke="#c46b14" stroke-width="2"/>
+            <path d="M60 97 H44 V205 H284 M125 165 V205" fill="none" stroke="#1b1e21" stroke-width="1.5"/>
+            <text x="125" y="228" class="t ts tc">按键另一端接 GND</text>
+            <text x="125" y="246" class="t ts tc">代码里已开内部上拉</text>
+            <rect x="570" y="79" width="170" height="36" rx="8" fill="#fff" stroke="#1b1e21"/>
+            <circle cx="592" cy="97" r="7" fill="#e2a91c"/><text x="606" y="102" class="t">LED + 220Ω 电阻</text>
+            <rect x="570" y="129" width="170" height="36" rx="8" fill="#fff" stroke="#1b1e21"/>
+            <circle cx="592" cy="147" r="8" fill="none" stroke="#1b1e21"/><circle cx="592" cy="147" r="3" fill="#1b1e21"/><text x="608" y="152" class="t">蜂鸣器</text>
+            <line x1="476" y1="97" x2="570" y2="97" stroke="#c46b14" stroke-width="2"/>
+            <line x1="476" y1="147" x2="570" y2="147" stroke="#c46b14" stroke-width="2"/>
+            <path d="M655 165 V205 H476" fill="none" stroke="#1b1e21" stroke-width="1.5"/>
+            <text x="655" y="228" class="t ts tc">LED 负极、蜂鸣器负极接 GND</text>
+          </svg>
+        </div>
+        <figcaption>引脚号只是示例，换板子就改代码开头的常量。屏幕和麦克风先不接：用电脑的串口监视器当屏幕和键盘，先把聊天跑通。</figcaption>
+      </figure>
+      <p>在 Arduino IDE 的串口监视器里直接打字，就是对当前 bot 说话。另外几个命令：<code>/list</code> 看名单，<code>/use 2</code> 切到第 2 个 bot，<code>/history</code> 看和当前 bot 的对话，<code>/refresh</code> 让主 bot 同步名单。需要 ArduinoJson 库（7.x）。</p>
+      <div class="code"><div class="code-bar"><span>esp32_grokbot_chat.ino（Arduino）</span><button type="button" data-copy>复制</button></div><pre>#include &lt;WiFi.h&gt;
+#include &lt;HTTPClient.h&gt;
+#include &lt;ArduinoJson.h&gt;
+
+const char* WIFI_SSID = "你的WiFi";
+const char* WIFI_PASS = "WiFi密码";
+const char* RELAY     = "http://192.168.1.20:8080";  <span class="c">// 运行中转服务的电脑</span>
+const char* TOKEN     = "你的硬件口令";
+const int BTN_NEXT = 0, BTN_REFRESH = 14, LED = 2, BUZZER = 25;
+
+String bots[12]; int botCount = 0, cur = 0;
+
+String httpGet(const String&amp; path) {
+  HTTPClient h; h.begin(String(RELAY) + path);
+  h.addHeader("X-Device-Token", TOKEN);
+  String body = h.GET() == 200 ? h.getString() : "";
+  h.end(); return body;
+}
+
+int httpPost(const String&amp; path, const String&amp; body) {
+  HTTPClient h; h.begin(String(RELAY) + path);
+  h.addHeader("X-Device-Token", TOKEN);
+  h.addHeader("Content-Type", "application/json");
+  int code = h.POST(body); h.end(); return code;
+}
+
+String urlencode(const String&amp; s) {
+  String out; char buf[4];
+  for (size_t i = 0; i &lt; s.length(); i++) {
+    uint8_t c = s[i];
+    if (isalnum(c) || c == '-' || c == '_' || c == '.') out += (char)c;
+    else { sprintf(buf, "%%%02X", c); out += buf; }
+  }
+  return out;
+}
+
+void loadBots() {
+  JsonDocument d;
+  if (deserializeJson(d, httpGet("/bots"))) return;
+  botCount = 0;
+  Serial.println("\n—— bot 列表 ——");
+  for (JsonObject b : d["bots"].as&lt;JsonArray&gt;()) {
+    if (botCount &gt;= 12) break;
+    bots[botCount] = b["name"].as&lt;String&gt;();
+    Serial.printf("%s %d. %s  %s%s\n", botCount == cur ? "▶" : " ", botCount + 1,
+                  bots[botCount].c_str(), b["intro"] | "", b["busy"].as&lt;bool&gt;() ? "（处理中）" : "");
+    botCount++;
+  }
+  if (cur &gt;= botCount) cur = 0;
+}
+
+void showHistory() {
+  JsonDocument d;
+  if (deserializeJson(d, httpGet("/history?bot=" + urlencode(bots[cur])))) return;
+  Serial.printf("\n—— 和 %s 的对话 ——\n", bots[cur].c_str());
+  for (JsonObject m : d["messages"].as&lt;JsonArray&gt;())
+    Serial.printf("%s %s：%s\n", m["time"] | "", m["from"] | "", m["text"] | "");
+}
+
+void sendText(const String&amp; text) {
+  JsonDocument d; d["bot"] = bots[cur]; d["text"] = text;
+  String body; serializeJson(d, body);
+  int code = httpPost("/send", body);
+  Serial.printf("我 → %s：%s%s\n", bots[cur].c_str(), text.c_str(), code == 200 ? "" : "（没发出去）");
+}
+
+void checkInbox() {
+  JsonDocument d;
+  if (deserializeJson(d, httpGet("/inbox"))) return;
+  for (JsonObject m : d["messages"].as&lt;JsonArray&gt;()) {
+    Serial.printf("\n[%s] %s\n", m["bot"] | "", m["text"] | "");  <span class="c">// 换成屏幕上的对话气泡</span>
+    digitalWrite(LED, HIGH);                                        <span class="c">// 有新消息亮灯</span>
+    tone(BUZZER, 1000, 120);
+  }
+}
+
+void runCommand() {
+  JsonDocument d;
+  if (deserializeJson(d, httpGet("/command")) || d["action"].isNull()) return;
+  String action = d["action"] | "", value = d["value"] | "";
+  if (action == "led") digitalWrite(LED, value == "off" ? LOW : HIGH);
+  else if (action == "sound") tone(BUZZER, value == "alert" ? 1800 : value == "error" ? 400 : 1000, 200);
+}
+
+void reportState() {
+  JsonDocument d;
+  d["当前bot"] = botCount ? bots[cur] : "";
+  d["芯片温度"] = temperatureRead();
+  String body; serializeJson(d, body);
+  httpPost("/state", body);
+}
+
+void handleSerial() {
+  if (!Serial.available()) return;
+  String line = Serial.readStringUntil('\n'); line.trim();
+  if (line.isEmpty()) return;
+  digitalWrite(LED, LOW);                           <span class="c">// 你开口了，算看过消息</span>
+  if (line == "/list") loadBots();
+  else if (line == "/history") showHistory();
+  else if (line == "/refresh") {
+    httpPost("/refresh-bots", "{}");
+    Serial.println("已让主 bot 同步名单，过一会儿输入 /list");
+  } else if (line.startsWith("/use ")) {
+    int n = line.substring(5).toInt();
+    if (n &gt;= 1 &amp;&amp; n &lt;= botCount) { cur = n - 1; showHistory(); }
+  } else if (botCount) sendText(line);
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(BTN_NEXT, INPUT_PULLUP); pinMode(BTN_REFRESH, INPUT_PULLUP);
+  pinMode(LED, OUTPUT);
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  while (WiFi.status() != WL_CONNECTED) delay(300);
+  loadBots();
+  Serial.println("直接打字就是对当前 bot 说话。/list 名单 · /use 2 切换 · /history 对话 · /refresh 同步名单");
+}
+
+unsigned long lastNext = 0, lastRefresh = 0, lastPoll = 0, lastReport = 0;
+void loop() {
+  unsigned long now = millis();
+  handleSerial();
+  if (botCount &amp;&amp; digitalRead(BTN_NEXT) == LOW &amp;&amp; now - lastNext &gt; 400) {
+    lastNext = now; cur = (cur + 1) % botCount; showHistory();
+  }
+  if (digitalRead(BTN_REFRESH) == LOW &amp;&amp; now - lastRefresh &gt; 1000) {
+    lastRefresh = now; loadBots();
+  }
+  if (now - lastPoll &gt; 2000)    { lastPoll = now;   checkInbox(); runCommand(); }
+  if (now - lastReport &gt; 30000) { lastReport = now; reportState(); }
+}</pre></div>
+      <p>串口跑通以后再换成真正的硬件界面：屏幕画 bot 列表和对话气泡，麦克风录音发给中转服务转成文字（中转服务里接一个语音识别），回复可以再用语音合成念出来。</p>
+    </div>
+
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">第二阶段 · 可选</span>
+  <h2>想要实时对话：前面加一层实时语音</h2>
+  <p>聊天版每句要等几秒到几十秒。想像打电话一样随时说、随时打断，就在硬件和中转服务之间加一层 xAI 的实时语音接口（<code>wss://api.x.ai/v1/realtime</code>）。Grok Bot 自己的语音只能在它的 App 里用，外面调不到，所以只能这样搭。</p>
+  <figure>
+    <div class="fig wide">
+      <svg viewBox="0 0 760 170" role="img" aria-label="实时语音层示意：硬件和实时语音层之间实时对话，实时语音层把要办的事交给中转服务，中转服务触发 Grok Bot，bot 办完用插件回到硬件，实时语音层再念给你">
+        <rect x="10" y="40" width="140" height="64" rx="12" fill="#fbeedd" stroke="#c46b14"/>
+        <text x="80" y="68" class="t tb tc">硬件</text><text x="80" y="88" class="t ts tc">麦克风 · 喇叭</text>
+        <line x1="150" y1="62" x2="196" y2="62" stroke="#c46b14" stroke-width="1.8" marker-end="url(#ah-hw)"/>
+        <line x1="200" y1="84" x2="154" y2="84" stroke="#1b1e21" stroke-width="1.8" marker-end="url(#ah)"/>
+        <rect x="200" y="40" width="170" height="64" rx="12" fill="#fff" stroke="#1b1e21" stroke-dasharray="5 4"/>
+        <text x="285" y="68" class="t tb tc">实时语音层</text><text x="285" y="88" class="t ts tc">xAI realtime · 另付费</text>
+        <text x="285" y="26" class="t ts tc">一秒内接话，能打断</text>
+        <line x1="370" y1="72" x2="416" y2="72" stroke="#1b1e21" stroke-width="1.8" marker-end="url(#ah)"/>
+        <text x="395" y="122" class="t ts tc">交给某个 bot</text>
+        <rect x="420" y="40" width="140" height="64" rx="12" fill="#e2f1e8" stroke="#2f7a57"/>
+        <text x="490" y="68" class="t tb tc">中转服务</text><text x="490" y="88" class="t ts tc mono">/send</text>
+        <line x1="560" y1="72" x2="606" y2="72" stroke="#2f7a57" stroke-width="1.8" marker-end="url(#ah-relay)"/>
+        <rect x="610" y="40" width="140" height="64" rx="12" fill="#e6e9fc" stroke="#3b50c4"/>
+        <text x="680" y="68" class="t tb tc">Grok Bot</text><text x="680" y="88" class="t ts tc">记忆 · 工具</text>
+        <path d="M680 104 C 680 150 285 150 285 108" fill="none" stroke="#3b50c4" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ah-bot)"/>
+        <text x="480" y="162" class="t ts tc" style="fill:#3b50c4">bot 的回复交给实时层，由它念给你</text>
+      </svg>
+    </div>
+  </figure>
+  <p>用起来是这样的：</p>
+  <div class="talk">
+    <div class="msg me"><small>你</small>明天上午有什么安排？</div>
+    <div class="msg rt"><small>实时语音层 · 马上接话</small>好，我让助理去查一下日历。</div>
+    <div class="msg me"><small>你</small>顺便看看有没有王总的邮件。</div>
+    <div class="msg rt"><small>实时语音层</small>记下了，一起交给助理。</div>
+    <div class="gap">…… 十几秒后助理办完 ……</div>
+    <div class="msg bot"><small>助理 · 经实时语音层念出来</small>明天 9:30 产品评审，10 点和供应商电话会。王总昨晚发了一封报价邮件，还没回。</div>
+    <div class="msg me"><small>你</small>把电话会推到下午。</div>
+    <div class="msg rt"><small>实时语音层</small>好，交给助理去改。</div>
+  </div>
+  <div class="stages">
+    <div><span class="k">第一阶段 · 聊天版</span><h3>先做这个</h3><ul><li>不额外花钱，用 Grok Bot 订阅额度</li><li>能来回对话，每句等几秒到几十秒</li><li>回复全部来自你的 bot，带着它的记忆</li></ul></div>
+    <div><span class="k">第二阶段 · 加实时语音层</span><h3>嫌等得慢再加</h3><ul><li>说话、接话、打断都在一秒内</li><li>按 xAI API 用量另外付费</li><li>实时层读不到 bot 的记忆，只负责接话和转交；涉及你的信息和要办的事，一律以 bot 的回复为准</li><li>硬件、中转服务和插件基本不用改</li></ul></div>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">注意</span>
+  <h2>别把额度聊光</h2>
+  <ul class="plain">
+    <li>每说一句就触发一次任务、扣一次额度。官方上限是每个任务每小时 200 次、整个账号 300 次；中转服务默认每小时最多 150 次（改 <code>MAX_PER_HOUR</code>），bot 忙时新消息会排队合并。</li>
+    <li>密钥只放在 bots.json 里。怀疑哪个泄露了，就在 Grok Bot 里重新生成那个任务的密钥，旧的立刻作废。</li>
+    <li>例行任务的“Active”开关要打开，否则 webhook 什么都不会触发，运行记录也是空的。</li>
+  </ul>
+</section>
+
+<section>
+  <span class="eyebrow">待实测</span>
+  <h2>第一次跑通时顺手确认这几件事</h2>
+  <div class="checks">
+    <div><span>要确认的事</span><span>怎么看</span></div>
+    <div><span>webhook 用 Bearer 还是签名方式，JSON 字段叫什么</span><span>例行任务 Webhook 那一栏的说明</span></div>
+    <div><span>bot 看不看得到带进去的对话</span><span>先聊两句，再问“我刚才说了什么”</span></div>
+    <div><span>主 bot 能不能列出其他 bot</span><span>串口输入 /refresh，过一会儿 /list 看名单有没有变</span></div>
+    <div><span>主 bot 转交后能不能回到硬件</span><span>bots.json 里删掉某个 bot 的地址，再跟它说话，看回复是不是它本人、有没有到硬件上</span></div>
+    <div><span>例行任务用不用得上记忆</span><span>先在 App 里让某个 bot 记一件事，再从硬件问它</span></div>
+    <div><span>插件连得上</span><span>在 App 里跟 bot 说“用 device_reply 给助理发一句测试”，看硬件有没有收到</span></div>
+  </div>
+</section>
+
+<footer>
+  <span>依据：本机 Grok Bot 1.3.0 安装包的代码，以及 xAI 官方文档 <a href="https://docs.x.ai/grok-bot">docs.x.ai/grok-bot</a>、<a href="https://docs.x.ai/grok-bot/skills-routines-and-automations">例行任务和自动化</a>、<a href="https://docs.x.ai/grok/automations/webhooks">Webhooks</a>、<a href="https://docs.x.ai/grok-bot/bots">Bots</a>、<a href="https://docs.x.ai/grok-bot/computer-and-apps">Computer and apps</a>、<a href="https://docs.x.ai/grok-bot/chat-and-collaboration">Chat and collaboration</a>、<a href="https://docs.x.ai/grok-bot/settings-and-notifications">Settings and notifications</a>、<a href="https://docs.x.ai/grok-bot/security">Security</a>。</span>
+  <span>图里的界面都是示意图，名称以应用里实际显示的为准。代码没有在真机上跑过。</span>
+</footer>
+</div>
+
+<script>
+document.querySelectorAll('[data-copy]').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    const pre=btn.closest('.code').querySelector('pre');
+    const done=()=>{btn.textContent='已复制';setTimeout(()=>btn.textContent='复制',1500)};
+    try{navigator.clipboard.writeText(pre.innerText).then(done,()=>selectPre(pre))}catch(e){selectPre(pre)}
+  });
+});
+function selectPre(pre){
+  const r=document.createRange();r.selectNodeContents(pre);
+  const s=getSelection();s.removeAllRanges();s.addRange(r);
+}
+</script>
+</body>
+</html>
