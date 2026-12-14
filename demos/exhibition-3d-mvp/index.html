@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D 空间语音交互导览 Demo · 真实 GLB 资产 (文旅 / 工业机械)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      user-select: none;
+    }
+
+    body.theme-heritage {
+      --bg-grad: radial-gradient(circle at 50% 42%, #33281d 0%, #16110d 78%);
+      --panel-bg: rgba(26, 20, 15, 0.82);
+      --panel-border: rgba(217, 177, 114, 0.32);
+      --accent: #e0a64b;
+      --accent-soft: rgba(224, 166, 75, 0.16);
+      --accent-glow: rgba(224, 166, 75, 0.45);
+      --btn-active: #9e2a2b;
+      --btn-active-glow: rgba(158, 42, 43, 0.45);
+      --text-main: #f6efe2;
+      --text-sub: #c6b69d;
+      --card-border: rgba(224, 166, 75, 0.58);
+      --orb-grad: radial-gradient(circle at 35% 35%, #fde68a, #b45309 65%, #7c2d12);
+    }
+    body.theme-machinery {
+      --bg-grad: radial-gradient(circle at 50% 42%, #1e2d44 0%, #0b111c 78%);
+      --panel-bg: rgba(15, 23, 38, 0.82);
+      --panel-border: rgba(148, 163, 184, 0.28);
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.16);
+      --accent-glow: rgba(56, 189, 248, 0.45);
+      --btn-active: #0284c7;
+      --btn-active-glow: rgba(2, 132, 199, 0.45);
+      --text-main: #f1f5f9;
+      --text-sub: #94a3b8;
+      --card-border: rgba(56, 189, 248, 0.58);
+      --orb-grad: radial-gradient(circle at 35% 35%, #7dd3fc, #0284c7 65%, #1e3a8a);
+    }
+
+    body { color: var(--text-main); background: #14100c; }
+    #canvas-wrap {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      background: var(--bg-grad);
+      transition: background 0.5s ease;
+    }
+
+    .top-bar {
+      position: fixed; top: 12px; left: 16px; right: 16px; z-index: 20;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      pointer-events: none;
+    }
+    .top-bar > * { pointer-events: auto; }
+    .brand-badge {
+      display: flex; align-items: center; gap: 10px;
+      padding: 7px 12px; border-radius: 12px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(14px);
+      white-space: nowrap; flex-shrink: 1; min-width: 0; overflow: hidden;
+    }
+    .brand-dot {
+      width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+      background: var(--accent); box-shadow: 0 0 10px var(--accent);
+    }
+    .brand-title { font-size: 13px; font-weight: 700; letter-spacing: 0.3px; overflow: hidden; text-overflow: ellipsis; }
+    .brand-sub { display: none; }
+
+    .scene-switch {
+      display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; flex-shrink: 0;
+      padding: 4px; border-radius: 12px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(14px);
+    }
+    .btn {
+      border: none; cursor: pointer; font-size: 12px; font-weight: 600;
+      padding: 6px 10px; border-radius: 8px; transition: all 0.2s;
+      color: var(--text-sub); background: transparent; white-space: nowrap;
+    }
+    .btn:hover { color: var(--text-main); background: rgba(255, 255, 255, 0.08); }
+    .btn.active { background: var(--btn-active); color: #fff; box-shadow: 0 4px 12px var(--btn-active-glow); }
+    .btn-ghost {
+      border: 1px solid var(--panel-border);
+      background: rgba(255, 255, 255, 0.04); color: var(--text-main);
+    }
+    .btn-ghost:hover { border-color: var(--accent); }
+
+    .hint-pill {
+      position: fixed; left: 16px; top: 60px; z-index: 15;
+      font-size: 12px; color: var(--text-sub);
+      background: var(--panel-bg); padding: 5px 11px; border-radius: 8px;
+      border: 1px solid var(--panel-border); backdrop-filter: blur(10px);
+    }
+
+    .loading-mask {
+      position: fixed; inset: 0; z-index: 30; display: flex;
+      align-items: center; justify-content: center; pointer-events: none;
+      transition: opacity 0.35s ease;
+    }
+    .loading-mask.hidden { opacity: 0; }
+    .loading-pill {
+      padding: 12px 22px; border-radius: 999px;
+      background: rgba(15, 23, 42, 0.88); color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      font-size: 13px; font-weight: 600; backdrop-filter: blur(12px);
+    }
+
+    .info-card {
+      position: fixed; top: 92px; right: 22px; z-index: 20;
+      width: 310px; padding: 18px; border-radius: 16px;
+      background: var(--panel-bg);
+      border: 1px solid var(--card-border);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(16px);
+      transform: translateX(350px); opacity: 0;
+      transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .info-card.show { transform: translateX(0); opacity: 1; }
+    .info-mesh-id {
+      display: inline-block; font-family: ui-monospace, monospace;
+      font-size: 12px; font-weight: 700; color: var(--accent);
+      background: var(--accent-soft); padding: 3px 8px; border-radius: 6px;
+    }
+    .info-title { font-size: 16px; font-weight: 700; margin-top: 10px; color: var(--text-main); }
+    .info-specs {
+      margin-top: 10px; font-size: 13px; line-height: 1.65; color: var(--text-sub);
+      border-top: 1px solid var(--panel-border); padding-top: 10px;
+    }
+    .info-source { margin-top: 10px; font-size: 12px; color: var(--accent); }
+
+    .bottom-dock {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      z-index: 20; width: min(880px, calc(100% - 32px));
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .icebreakers { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+    .chip {
+      border: 1px solid var(--panel-border);
+      background: var(--panel-bg); color: var(--text-main);
+      padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 500;
+      cursor: pointer; backdrop-filter: blur(12px); transition: all 0.2s;
+    }
+    .chip:hover { border-color: var(--accent); background: var(--accent-soft); transform: translateY(-1px); }
+
+    .dialog-bar {
+      display: flex; align-items: center; gap: 14px;
+      padding: 14px 16px; border-radius: 18px;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(18px);
+    }
+    .orb {
+      width: 46px; height: 46px; border-radius: 50%; flex-shrink: 0;
+      background: var(--orb-grad);
+      display: flex; align-items: center; justify-content: center; gap: 3px;
+      box-shadow: 0 0 22px var(--accent-glow);
+      cursor: pointer; transition: transform 0.2s;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+    .orb:hover { transform: scale(1.06); }
+    .orb.listening {
+      background: radial-gradient(circle at 35% 35%, #fca5a5, #dc2626 68%, #7f1d1d);
+      box-shadow: 0 0 26px rgba(239, 68, 68, 0.65);
+    }
+    .wave { width: 3px; height: 8px; border-radius: 3px; background: #fff; }
+    .orb.speaking .wave { animation: eq 0.5s ease-in-out infinite; }
+    .orb.speaking .wave:nth-child(2) { animation-delay: 0.12s; }
+    .orb.speaking .wave:nth-child(3) { animation-delay: 0.24s; }
+    .orb.speaking .wave:nth-child(4) { animation-delay: 0.16s; }
+    @keyframes eq { 0%,100% { height: 6px; } 50% { height: 22px; } }
+
+    .subtitle-box { flex: 1; min-width: 0; }
+    .subtitle-status { font-size: 12px; color: var(--accent); margin-bottom: 4px; display: flex; justify-content: space-between; gap: 8px; }
+    .subtitle-text { font-size: 14px; line-height: 1.5; color: var(--text-main); }
+    .input-row { display: flex; gap: 8px; margin-top: 8px; }
+    .ask-input {
+      flex: 1; background: rgba(0, 0, 0, 0.35);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px; padding: 8px 12px; color: var(--text-main); font-size: 13px;
+      outline: none;
+    }
+    .ask-input:focus { border-color: var(--accent); }
+
+    .modal-mask {
+      position: fixed; inset: 0; z-index: 50; display: none;
+      align-items: center; justify-content: center;
+      background: rgba(0, 0, 0, 0.72); backdrop-filter: blur(8px);
+    }
+    .modal-mask.open { display: flex; }
+    .modal {
+      width: min(440px, 92%); padding: 22px; border-radius: 18px;
+      background: #141821; border: 1px solid rgba(148, 163, 184, 0.28);
+      display: flex; flex-direction: column; gap: 12px; color: #f1f5f9;
+    }
+    .modal h3 { font-size: 16px; }
+    .modal p { font-size: 12px; color: #94a3b8; line-height: 1.5; }
+    .modal label { font-size: 12px; color: #cbd5e1; display: block; margin-bottom: 4px; }
+    .modal input {
+      width: 100%; padding: 9px 12px; border-radius: 10px;
+      background: #070a10; border: 1px solid #334155; color: #fff; font-size: 13px;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.164.1/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.164.1/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body class="theme-machinery">
+  <div id="canvas-wrap"></div>
+
+  <div class="loading-mask" id="loadingMask">
+    <div class="loading-pill" id="loadingText">正在加载高精 GLB 3D 资产与 PBR 环境贴图...</div>
+  </div>
+
+  <header class="top-bar">
+    <div class="brand-badge">
+      <span class="brand-dot"></span>
+      <div>
+        <div class="brand-title" id="sceneTitle">工业精密双缸内燃机 · 真实 CAD 分件拆解</div>
+        <div class="brand-sub" id="sceneSub">真实 GLB 资产 + RoomEnvironment PBR 反射光照 · 左键旋转 · 点击任意零件聚焦</div>
+      </div>
+    </div>
+
+    <div class="scene-switch">
+      <button id="btnEngine" class="btn active">⚙️ 1. 双缸内燃机</button>
+      <button id="btnCar" class="btn">🏎️ 2. 概念跑车</button>
+      <button id="btnChair" class="btn">🏛️ 3. 宫廷织锦椅</button>
+      <label class="btn btn-ghost" style="cursor:pointer;">📂 导入GLB<input id="glbUpload" type="file" accept=".glb,.gltf" style="display:none;" /></label>
+      <button id="btnExplodeToggle" class="btn btn-ghost">🧩 拆解/合拢</button>
+      <button id="btnReset" class="btn btn-ghost">↺ 复位</button>
+      <button id="btnApi" class="btn btn-ghost">🔑 API</button>
+    </div>
+  </header>
+
+  <div class="hint-pill" id="focusHint">当前视锥焦点：整机总览（可直接点击模型任意零件或开口提问）</div>
+
+  <aside class="info-card" id="infoCard">
+    <span class="info-mesh-id" id="cardMeshId">mesh_id</span>
+    <div class="info-title" id="cardTitle">构件名称</div>
+    <div class="info-specs" id="cardSpecs"></div>
+    <div class="info-source" id="cardSource"></div>
+  </aside>
+
+  <section class="bottom-dock">
+    <div class="icebreakers" id="icebreakers"></div>
+
+    <div class="dialog-bar">
+      <button class="orb" id="micOrb" title="点击开始说话（Chrome 原生语音识别）">
+        <span class="wave"></span><span class="wave"></span><span class="wave"></span><span class="wave"></span>
+      </button>
+      <div class="subtitle-box">
+        <div class="subtitle-status">
+          <span id="statusTag">🟢 就绪 · 点左侧光球直接说话，或在下方输入拆解指令</span>
+          <span id="llmModeTag">引擎：本地极速路由 (可配 DeepSeek API)</span>
+        </div>
+        <div class="subtitle-text" id="aiSpeech"></div>
+        <div class="input-row">
+          <input id="askInput" class="ask-input" type="text" placeholder="输入指令，例如：爆炸拆解看内部活塞连杆 / 放大看看灯笼琉璃罩 / 看看玉龙鳞片通透质感..." />
+          <button id="sendBtn" class="btn active" style="padding: 8px 18px;">发送</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="modal-mask" id="apiModal">
+    <div class="modal">
+      <h3>接入真实大模型 API（OpenAI / DeepSeek 兼容格式）</h3>
+      <p>不填 Key 也能 100% 离线顺畅演示；填入 Key 后，系统会将当前 3D 构件白名单发给真实大模型实时驱动 3D 镜头与讲解。</p>
+      <div><label>API Base URL</label><input id="apiBase" type="text" value="https://api.deepseek.com/v1/chat/completions" /></div>
+      <div><label>Model 名称</label><input id="apiModel" type="text" value="deepseek-chat" /></div>
+      <div><label>API Key（仅存当前页面内存）</label><input id="apiKey" type="password" placeholder="sk-..." /></div>
+      <div class="modal-actions">
+        <button id="apiClear" class="btn btn-ghost">切回本地离线路由</button>
+        <button id="apiClose" class="btn btn-ghost">取消</button>
+        <button id="apiSave" class="btn active">保存并启用真模型</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    // ==================== 1. 三套真实 GLB 资产与空间白名单配置 ====================
+    const SCENES = {
+      engine: {
+        theme: 'theme-machinery',
+        glb: './models/2CylinderEngine.glb',
+        title: "精密双缸内燃机总成 · 工业 CAD 真实分件拆解",
+        sub: "真实 29 个精密机械独立分件 (GLB) · 支持一键三维爆炸拆解、任意零件点选高亮与语音导览",
+        welcome: "已加载真实 CAD 级双缸精密内燃机（29 个独立机械构件）！试试说“全部拆解看看内部活塞和曲轴”，或直接用鼠标点机身上的任意零件。",
+        defaultCam: [5.8, 3.5, 6.2],
+        defaultTarget: [0, 1.0, 0],
+        explodeCam: [7.6, 4.4, 8.0],
+        explodeTarget: [0, 1.35, 0],
+        explodeScale: 1.05,
+        icebreakers: [
+          "把整台发动机爆炸拆开看内部结构",
+          "放大看看顶部气缸与活塞组件",
+          "看看中间传动曲轴与齿轮箱",
+          "把整机合拢复位"
+        ],
+        parts: {
+          explode_all: {
+            id: "engine_exploded_assembly",
+            name: "整机 29 构件全向爆炸透视视图",
+            keywords: ["拆解", "爆炸", "拆开", "内部", "全部", "掀开", "透视"],
+            camPos: [6.4, 3.6, 6.6], target: [0, 1.0, 0], explode: 1.0, zone: null,
+            specs: "29 个独立精密机械子件全向分离 · 清晰呈现双缸缸体、活塞连杆、飞轮曲轴与支架装配关系",
+            source: "📄 《双缸精密动力总成装配手册》P.04",
+            speech: "已为您执行整机三维爆炸拆解！现在所有二十九个精密机械零件都沿装配轴线清晰展开，您可以随意旋转视角，或直接点击任意零件查看细节。"
+          },
+          upper: {
+            id: "cylinder_piston_head",
+            name: "顶部双缸缸盖与活塞往复组件",
+            keywords: ["气缸", "缸盖", "活塞", "顶部", "上面", "连杆"],
+            camPos: [3.8, 3.4, 4.0], target: [0, 1.95, 0], explode: 0.85, zone: 'upper',
+            specs: "高强度铝合金压铸缸体 · 双缸对称压缩做功 · 精密活塞环气密结构降低摩擦损耗",
+            source: "📄 《双缸精密动力总成装配手册》P.12",
+            speech: "镜头已推进至顶部气缸与活塞组件！两个气缸交替完成进气、压缩、做功与排气循环，把燃油热能高效转化为活塞的直线推力。"
+          },
+          middle: {
+            id: "crankshaft_gear_train",
+            name: "核心曲轴传动与精密齿轮系",
+            keywords: ["曲轴", "齿轮", "传动", "中间", "核心", "飞轮"],
+            camPos: [4.2, 2.0, 4.4], target: [0, 1.15, 0], explode: 0.9, zone: 'middle',
+            specs: "锻钢一体成型偏心曲轴 · 精密啮合正时齿轮系 · 飞轮储能平滑双缸输出扭矩波动",
+            source: "📄 《双缸精密动力总成装配手册》P.19",
+            speech: "高亮部分是中部的核心曲轴与传动齿轮系！它把上方活塞的上下往复运动转化为连续平稳的旋转扭矩，通过齿轮精确同步配气节拍。"
+          },
+          lower: {
+            id: "crankcase_mount_base",
+            name: "高刚性铸造曲轴箱与减震机座",
+            keywords: ["底座", "下面", "箱体", "支架", "机座", "底盘"],
+            camPos: [4.6, 1.3, 4.8], target: [0, 0.45, 0], explode: 0.55, zone: 'lower',
+            specs: "厚壁铸铁吸振底座 · 一体化油底壳润滑油道 · 多点螺栓孔锁紧抑制作业高频共振",
+            source: "📄 《双缸精密动力总成装配手册》P.26",
+            speech: "底部是高刚性曲轴箱与安装底座，既承担整机高速运转时的全部反作用力，又兼作润滑油底壳为曲轴轴承持续供油降温。"
+          }
+        }
+      },
+
+      car: {
+        theme: 'theme-machinery',
+        glb: './models/CarConcept.glb',
+        title: "智能电动概念超跑 · 全车 97 零件空间爆炸拆解",
+        sub: "真实 97 个独立整车分件 (GLB) · 车身外覆盖件、座舱防滚架、动力总成与底盘全向透视拆解",
+        welcome: "已加载智能概念跑车（97 个独立整车分件）！试试说“把整车爆炸拆开看看里面的发动机和座舱骨架”，或直接点击车身任意部位。",
+        defaultCam: [6.0, 2.9, 6.4],
+        defaultTarget: [0, 0.55, 0],
+        explodeCam: [8.4, 4.4, 8.8],
+        explodeTarget: [0, 0.95, 0],
+        explodeScale: 0.72,
+        icebreakers: [
+          "把整车 97 个零件全向爆炸拆解",
+          "掀开车身看看内部动力总成与底盘",
+          "放大看座舱防滚架与中控仪表台",
+          "把整车合拢复位"
+        ],
+        parts: {
+          explode_all: {
+            id: "car_concept_97parts",
+            name: "整车 97 独立总成三维爆炸视图",
+            keywords: ["拆解", "爆炸", "拆开", "全部", "掀开", "透视", "整车"],
+            camPos: [7.6, 4.0, 8.0], target: [0, 0.85, 0], explode: 1.0, zone: null,
+            specs: "97 个独立整车构件全向分离 · 完整呈现空气动力学车身、高刚性座舱防滚架、动力舱与底盘悬架",
+            source: "📄 《智能概念超跑白车身与总成手册》P.05",
+            speech: "已为您执行整车九十七个零件的全向三维爆炸拆解！车身覆盖件、挡风玻璃、座舱防滚架和内部动力总成全部清晰分离。"
+          },
+          upper: {
+            id: "BodyWindshield / InteriorCage",
+            name: "全景风挡、座舱防滚架与中控仪表台",
+            keywords: ["座舱", "防滚架", "玻璃", "仪表台", "中控", "上面", "车顶"],
+            camPos: [5.4, 3.6, 5.6], target: [0, 1.05, 0], explode: 0.9, zone: 'upper',
+            specs: "一体成型高强度安全防滚笼 · 环抱式数字座舱中控台 · 轻量化夹层全景风挡玻璃",
+            source: "📄 《智能概念超跑白车身与总成手册》P.14",
+            speech: "镜头已聚焦上半部座舱与防滚架结构！高强度安全笼式骨架在轻量化前提下提供顶级抗扭刚度，环抱式仪表台与踏板机构清晰可见。"
+          },
+          middle: {
+            id: "Engine / BodyPanels",
+            name: "核心动力总成与流线空气动力学车身",
+            keywords: ["发动机", "动力", "车身", "中间", "核心", "内部"],
+            camPos: [6.2, 2.8, 6.2], target: [0, 0.75, 0], explode: 0.9, zone: 'middle',
+            specs: "低重心紧凑型动力总成布置 · 低风阻流线外覆盖件 · 前后黄金 50:50 轴荷配重",
+            source: "📄 《智能概念超跑白车身与总成手册》P.21",
+            speech: "外覆盖件展开后，中部清晰露出核心动力总成与整车中段承力结构，低重心布局让车辆在高速过弯时极其稳健。"
+          },
+          lower: {
+            id: "BodyUnderside / Chassis",
+            name: "平整化空气动力学底盘与四轮悬架",
+            keywords: ["底盘", "车轮", "轮胎", "悬架", "下面", "底座"],
+            camPos: [6.2, 1.9, 6.2], target: [0, 0.45, 0], explode: 0.65, zone: 'lower',
+            specs: "全平底盘导流扩散器 · 低风阻高抓地力轮毂总成 · 独立双叉臂运动悬架几何",
+            source: "📄 《智能概念超跑白车身与总成手册》P.29",
+            speech: "底部是平整化空气动力学底盘与运动悬架总成，高速行驶时能产生强劲地面效应下压力，牢牢贴合路面。"
+          }
+        }
+      },
+
+      chair: {
+        theme: 'theme-heritage',
+        glb: './models/ChairDamaskPurplegold.glb',
+        title: "馆藏宫廷紫金织锦雕花椅 · 11 层传统工艺拆解",
+        sub: "9 张高精丝绸织锦/鎏金/雕花木 PBR 贴图 (GLB) · 支持椅背织锦、坐垫拉扣与实木骨架独立拆解",
+        welcome: "欢迎鉴赏馆藏宫廷紫金织锦雕花椅（11 层独立工艺分件）！试试说“把织锦面料、拉扣和实木骨架拆解开”，近距离看传统家具的精妙层级。",
+        defaultCam: [4.8, 2.8, 5.4],
+        defaultTarget: [0, 1.15, 0],
+        explodeCam: [6.8, 3.8, 7.2],
+        explodeTarget: [0, 1.4, 0],
+        explodeScale: 0.78,
+        icebreakers: [
+          "把 11 层织锦面料、拉扣和木架拆解开",
+          "放大看紫金丝绸靠背与手工拉扣工艺",
+          "看看实木雕花椅腿与黄铜包脚五金",
+          "把整件珍品合拢复位"
+        ],
+        parts: {
+          explode_all: {
+            id: "royal_damask_chair_11layers",
+            name: "宫廷织锦雕花椅 11 工艺层全向拆解视图",
+            keywords: ["拆解", "爆炸", "拆开", "内部", "全部", "掀开", "工艺"],
+            camPos: [6.8, 3.8, 7.2], target: [0, 1.4, 0], explode: 1.0, zone: null,
+            specs: "11 个独立工艺层级完整展开 · 紫金暗纹丝绸织锦、菱格拉扣、鎏金滚边、内衬木框与黄铜包脚清晰可见",
+            source: "📄 《馆藏宫廷古典家具工艺图录》P.08",
+            speech: "已为您将宫廷紫金织锦椅的十一个工艺层全部展开！外层丝绸织锦、深嵌拉扣、装饰滚边与实木雕花骨架的嵌套工艺一览无余。"
+          },
+          upper: {
+            id: "back-fabric / back-buttons",
+            name: "紫金暗纹丝绸靠背与菱格手工拉扣",
+            keywords: ["靠背", "丝绸", "织锦", "面料", "拉扣", "上面", "花纹"],
+            camPos: [3.8, 3.2, 4.4], target: [0, 1.95, 0], explode: 0.85, zone: 'upper',
+            specs: "双色提花暗纹锦缎（微绒光泽 PBR 还原）· 手工深嵌菱格拉扣定型 · 椭圆形鎏金滚边收口",
+            source: "📄 《馆藏宫廷古典家具工艺图录》P.12",
+            speech: "镜头已聚焦紫金暗纹丝绸靠背！高密度提花锦缎在暖光下呈现柔和丝绸光泽，手工拉扣不仅塑造出立体菱格轮廓，更牢牢锁紧内部填充层。"
+          },
+          middle: {
+            id: "seat-fabric / seat-panel",
+            name: "承重坐垫框架与多层织锦软包",
+            keywords: ["坐垫", "软包", "中间", "滚边", "座面"],
+            camPos: [4.2, 2.2, 4.6], target: [0, 1.2, 0], explode: 0.85, zone: 'middle',
+            specs: "弧形曲木承重坐框 · 多层弹性衬垫与织锦面层 · 周圈手工包边缝线严丝合缝",
+            source: "📄 《馆藏宫廷古典家具工艺图录》P.16",
+            speech: "中部是承重坐垫与织锦软包层，曲木坐框与弹性内衬层层叠合，兼顾宫廷家具的端庄仪态与长久承托舒适度。"
+          },
+          lower: {
+            id: "legs-frame / legs-hardware",
+            name: "实木雕花椅腿骨架与黄铜防磨包脚",
+            keywords: ["椅腿", "底座", "木架", "骨架", "黄铜", "五金", "下面"],
+            camPos: [4.6, 1.5, 5.0], target: [0, 0.7, 0], explode: 0.65, zone: 'lower',
+            specs: "硬木整体榫卯承重椅腿 · 底部镶嵌精铸黄铜包脚套 · 既防地面磕碰磨损又增添华贵点缀",
+            source: "📄 《馆藏宫廷古典家具工艺图录》P.21",
+            speech: "底部是硬木榫卯承重椅腿骨架，四足末端专门镶嵌了精铸黄铜包脚，既防止移动磕碰磨损木足，又与上方紫金锦缎遥相呼应。"
+          }
+        }
+      }
+    };
+
+    // ==================== 2. Three.js 渲染器 + RoomEnvironment 真实 PBR 光照 ====================
+    const wrap = document.getElementById('canvas-wrap');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.25;
+    wrap.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+
+    // 关键修复：注入 RoomEnvironment 环境贴图，金属和玉石瞬间拥有真实摄影棚高光反射，绝不黑成碳！
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+
+    const camera = new THREE.PerspectiveCamera(40, wrap.clientWidth / wrap.clientHeight, 0.05, 100);
+    camera.position.set(5.4, 3.6, 5.8);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.minDistance = 1.4;
+    controls.maxDistance = 16;
+    controls.target.set(0, 1.55, 0);
+
+    // 柔和三点补光（配合 RoomEnvironment 让阴影与质感立体饱满）
+    const ambLight = new THREE.AmbientLight(0xffffff, 0.45);
+    scene.add(ambLight);
+    const keyLight = new THREE.DirectionalLight(0xfff7ed, 2.2);
+    keyLight.position.set(6, 10, 7);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    scene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 1.1);
+    rimLight.position.set(-7, 5, -6);
+    scene.add(rimLight);
+
+    // 精致圆台展座
+    const plinthMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.45, roughness: 0.35 });
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.6, 0.16, 64), plinthMat);
+    plinth.position.y = -0.08;
+    plinth.receiveShadow = true;
+    scene.add(plinth);
+
+    const plinthRingMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.7, roughness: 0.25 });
+    const plinthRing = new THREE.Mesh(new THREE.TorusGeometry(3.42, 0.025, 12, 80), plinthRingMat);
+    plinthRing.rotation.x = Math.PI / 2;
+    plinthRing.position.y = 0.01;
+    scene.add(plinthRing);
+
+    // ==================== 3. GLB 加载、自动归一化居中与真实分件爆炸数据计算 ====================
+    const loader = new GLTFLoader();
+    const glbCache = {};
+    let currentSceneKey = 'engine';
+    let activeRoot = null;
+    let meshRecords = []; // { mesh, origPos, explodeDir, zone, nodeName, origEmissive }
+    let targetExplode = 0;
+    let curExplode = 0;
+    let highlightFilter = null; // { zone, nodeName, exactMesh }
+    let camAnim = null;
+
+    controls.addEventListener('start', () => { camAnim = null; });
+
+    function applyTheme(theme) {
+      document.body.className = theme;
+      if (theme === 'theme-heritage') {
+        keyLight.color.setHex(0xffeacc); keyLight.intensity = 2.4;
+        rimLight.color.setHex(0xf59e0b); rimLight.intensity = 0.9;
+        plinthMat.color.setHex(0x2a2118); plinthMat.metalness = 0.22; plinthMat.roughness = 0.55;
+        plinthRingMat.color.setHex(0xe0a64b);
+      } else {
+        keyLight.color.setHex(0xf8fafc); keyLight.intensity = 2.2;
+        rimLight.color.setHex(0x38bdf8); rimLight.intensity = 1.2;
+        plinthMat.color.setHex(0x162032); plinthMat.metalness = 0.55; plinthMat.roughness = 0.32;
+        plinthRingMat.color.setHex(0x38bdf8);
+      }
+    }
+
+    async function loadScene(key) {
+      currentSceneKey = key;
+      const cfg = SCENES[key];
+      applyTheme(cfg.theme);
+
+      document.getElementById('btnEngine').classList.toggle('active', key === 'engine');
+      document.getElementById('btnCar').classList.toggle('active', key === 'car');
+      document.getElementById('btnChair').classList.toggle('active', key === 'chair');
+
+      const mask = document.getElementById('loadingMask');
+      mask.classList.remove('hidden');
+      document.getElementById('loadingText').textContent = `正在加载真实 3D 模型 (${cfg.glb.split('/').pop()})...`;
+
+      if (activeRoot) {
+        scene.remove(activeRoot);
+        activeRoot = null;
+      }
+      meshRecords = [];
+      targetExplode = 0;
+      curExplode = 0;
+      highlightFilter = null;
+
+      try {
+        let gltf = glbCache[key];
+        if (!gltf) {
+          gltf = await loader.loadAsync(cfg.glb);
+          glbCache[key] = gltf;
+        }
+        // 深克隆保证每次切回状态干净
+        const model = gltf.scene.clone(true);
+
+        const orientGroup = new THREE.Group();
+        orientGroup.add(model);
+
+        orientGroup.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(orientGroup);
+        const size = box.getSize(new THREE.Vector3());
+        const maxDim = Math.max(size.x, size.y, size.z) || 1;
+        const targetSize = key === 'car' ? 3.8 : 3.2;
+        const scale = targetSize / maxDim;
+        orientGroup.scale.setScalar(scale);
+
+        orientGroup.updateMatrixWorld(true);
+        const scaledBox = new THREE.Box3().setFromObject(orientGroup);
+        const center = scaledBox.getCenter(new THREE.Vector3());
+        orientGroup.position.x -= center.x;
+        orientGroup.position.z -= center.z;
+        orientGroup.position.y -= scaledBox.min.y - 0.04;
+
+        const wrapper = new THREE.Group();
+        wrapper.add(orientGroup);
+        scene.add(wrapper);
+        activeRoot = wrapper;
+
+        wrapper.updateMatrixWorld(true);
+        const totalBox = new THREE.Box3().setFromObject(wrapper);
+        const totalCenter = totalBox.getCenter(new THREE.Vector3());
+        const minY = totalBox.min.y;
+        const heightY = Math.max(0.01, totalBox.max.y - minY);
+
+        let meshIdx = 0;
+        model.traverse(obj => {
+          if (!obj.isMesh) return;
+          meshIdx++;
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+
+          if (Array.isArray(obj.material)) {
+            obj.material = obj.material.map(m => m.clone());
+          } else if (obj.material) {
+            obj.material = obj.material.clone();
+          }
+
+          const mBox = new THREE.Box3().setFromObject(obj);
+          const mCenter = mBox.getCenter(new THREE.Vector3());
+          const normY = (mCenter.y - minY) / heightY;
+          const zone = normY > 0.64 ? 'upper' : (normY > 0.30 ? 'middle' : 'lower');
+
+          let cur = obj;
+          let named = obj.name || '';
+          while (!named && cur.parent) {
+            cur = cur.parent;
+            if (cur.name && cur.name !== 'Scene') named = cur.name;
+          }
+
+          // 通用高精度三维爆炸向量（确保所有 29 / 97 / 42 个真实零件按各自空间方位均匀散开且不穿地）
+          const worldDelta = mCenter.clone().sub(totalCenter);
+          if (worldDelta.lengthSq() < 0.0004) worldDelta.set(0, 1, 0);
+          worldDelta.normalize().multiplyScalar(cfg.explodeScale);
+          if (worldDelta.y < 0) worldDelta.y *= 0.15;
+          // 上半部零件额外略微抬升，透视效果更震撼
+          if (normY > 0.6) worldDelta.y += 0.35;
+
+          const parentWorldMat = obj.parent.matrixWorld;
+          const p0 = new THREE.Vector3().setFromMatrixPosition(obj.matrixWorld);
+          const p1 = p0.clone().add(worldDelta);
+          const invParent = new THREE.Matrix4().copy(parentWorldMat).invert();
+          const localOffset = p1.applyMatrix4(invParent).sub(p0.applyMatrix4(invParent));
+
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          const origEmissives = mats.map(m => m.emissive ? m.emissive.clone() : new THREE.Color(0x000000));
+
+          obj.userData.recIndex = meshRecords.length;
+          meshRecords.push({
+            mesh: obj,
+            label: named || `part_${String(meshIdx).padStart(2, '0')}`,
+            nodeName: named,
+            zone,
+            origPos: obj.position.clone(),
+            explodeLocalOffset: localOffset,
+            mats,
+            origEmissives
+          });
+        });
+
+        document.getElementById('sceneTitle').textContent = cfg.title;
+        document.getElementById('sceneSub').textContent = cfg.sub;
+        document.getElementById('aiSpeech').textContent = cfg.welcome;
+        document.getElementById('infoCard').classList.remove('show');
+        document.getElementById('focusHint').textContent = `已加载 ${meshRecords.length} 个真实 3D 构件 · 点击任意零件或开口拆解`;
+
+        const bar = document.getElementById('icebreakers');
+        bar.innerHTML = cfg.icebreakers.map(txt =>
+          `<button class="chip" data-q="${txt}">${txt}</button>`
+        ).join('');
+        bar.querySelectorAll('.chip').forEach(btn => {
+          btn.addEventListener('click', () => handleUserQuery(btn.dataset.q));
+        });
+
+        flyCamera(cfg.defaultCam, cfg.defaultTarget);
+      } catch (err) {
+        document.getElementById('aiSpeech').textContent = '模型加载失败：' + err.message;
+      } finally {
+        mask.classList.add('hidden');
+      }
+    }
+
+    function flyCamera(posArr, targetArr) {
+      camAnim = {
+        startPos: camera.position.clone(),
+        endPos: new THREE.Vector3(...posArr),
+        startTarget: controls.target.clone(),
+        endTarget: new THREE.Vector3(...targetArr),
+        t: 0
+      };
+    }
+
+    function focusPart(partKey, customSpeech = null) {
+      const part = SCENES[currentSceneKey].parts[partKey];
+      if (!part) return;
+      targetExplode = part.explode;
+      highlightFilter = {
+        zone: part.zone || null,
+        nodeMatch: part.nodeMatch || null,
+        exactMesh: null
+      };
+      flyCamera(part.camPos, part.target);
+
+      document.getElementById('focusHint').textContent = `当前聚焦构件：${part.name} (${part.id})`;
+      document.getElementById('cardMeshId').textContent = part.id;
+      document.getElementById('cardTitle').textContent = part.name;
+      document.getElementById('cardSpecs').textContent = part.specs;
+      document.getElementById('cardSource').textContent = part.source;
+      document.getElementById('infoCard').classList.add('show');
+
+      const speech = customSpeech || part.speech;
+      document.getElementById('aiSpeech').textContent = speech;
+      speakOut(speech);
+    }
+
+    function resetAll() {
+      const cfg = SCENES[currentSceneKey];
+      targetExplode = 0;
+      highlightFilter = null;
+      flyCamera(cfg.defaultCam, cfg.defaultTarget);
+      document.getElementById('infoCard').classList.remove('show');
+      document.getElementById('focusHint').textContent = `已复位全景 (${meshRecords.length} 个真实构件) · 点击零件或开口提问`;
+      const txt = "已为您合拢复位全景视角。";
+      document.getElementById('aiSpeech').textContent = txt;
+      speakOut(txt);
+    }
+
+    // 鼠标直接点击 3D 模型上的任意真实零件
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let downX = 0, downY = 0;
+    renderer.domElement.addEventListener('pointerdown', e => { downX = e.clientX; downY = e.clientY; });
+    renderer.domElement.addEventListener('pointerup', e => {
+      if (!activeRoot || Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(activeRoot.children, true);
+      if (hits.length > 0 && hits[0].object.userData.recIndex !== undefined) {
+        const rec = meshRecords[hits[0].object.userData.recIndex];
+        const cfg = SCENES[currentSceneKey];
+        // 匹配到对应功能总成并精准高亮被点中的零件
+        let matchedKey = null;
+        for (const [k, p] of Object.entries(cfg.parts)) {
+          if ((p.nodeMatch && p.nodeMatch.includes(rec.nodeName)) || (p.zone && p.zone === rec.zone)) {
+            matchedKey = k; break;
+          }
+        }
+        if (matchedKey) {
+          focusPart(matchedKey);
+          highlightFilter = { exactMesh: rec.mesh, zone: null, nodeName: null };
+          document.getElementById('cardMeshId').textContent = rec.label;
+        }
+      }
+    });
+
+    // ==================== 4. 语音合成 TTS + 语音识别 ====================
+    const micOrb = document.getElementById('micOrb');
+    function speakOut(text) {
+      if (!('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'zh-CN';
+      utter.rate = 1.08;
+      utter.onstart = () => micOrb.classList.add('speaking');
+      utter.onend = () => micOrb.classList.remove('speaking');
+      utter.onerror = () => micOrb.classList.remove('speaking');
+      window.speechSynthesis.speak(utter);
+    }
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;
+    if (SpeechRecognition) {
+      recognition = new SpeechRecognition();
+      recognition.lang = 'zh-CN';
+      recognition.interimResults = false;
+      recognition.onstart = () => {
+        micOrb.classList.add('listening');
+        document.getElementById('statusTag').textContent = '🔴 正在聆听，请直接说出拆解或讲解指令...';
+      };
+      recognition.onend = () => {
+        micOrb.classList.remove('listening');
+        document.getElementById('statusTag').textContent = '🟢 就绪 · 点左侧光球直接说话，或在下方输入拆解指令';
+      };
+      recognition.onresult = (e) => {
+        const t = e.results[0][0].transcript;
+        document.getElementById('askInput').value = t;
+        handleUserQuery(t);
+      };
+    }
+
+    micOrb.addEventListener('click', () => {
+      if (!recognition) {
+        document.getElementById('statusTag').textContent = '⚠️ 请使用 Chrome 浏览器体验原生语音，或在下方直接打字';
+        return;
+      }
+      window.speechSynthesis.cancel();
+      try { recognition.start(); } catch {}
+    });
+
+    // ==================== 5. 意图路由（本地极速路由 + 可选真实大模型 API） ====================
+    let apiConfig = { base: '', model: '', key: '' };
+
+    async function handleUserQuery(query) {
+      const q = (query || '').trim();
+      if (!q) return;
+      document.getElementById('statusTag').textContent = `🎙️ 收到指令：「${q}」`;
+
+      if (/复位|合拢|还原|关上|全景/.test(q)) { resetAll(); return; }
+
+      const cfg = SCENES[currentSceneKey];
+      const partEntries = Object.entries(cfg.parts);
+
+      if (apiConfig.key) {
+        document.getElementById('aiSpeech').textContent = '⏳ 大模型正在思考并编排 3D 镜头...';
+        try {
+          const whitelist = partEntries.map(([k, v]) => `${k}(${v.name}): ${v.specs}`).join('\n');
+          const res = await fetch(apiConfig.base, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.key}` },
+            body: JSON.stringify({
+              model: apiConfig.model,
+              temperature: 0.2,
+              messages: [
+                {
+                  role: 'system',
+                  content: `你是展厅3D空间导览AI。严格基于以下构件资料回答，绝不编造。返回纯JSON：{"partKey":"匹配到的key或null","reply":"60字以内生动口语讲解"}。\n可选构件：\n${whitelist}`
+                },
+                { role: 'user', content: q }
+              ]
+            })
+          });
+          const data = await res.json();
+          const raw = data.choices?.[0]?.message?.content || '';
+          const match = raw.match(/\{[\s\S]*\}/);
+          if (match) {
+            const parsed = JSON.parse(match[0]);
+            if (parsed.partKey && cfg.parts[parsed.partKey]) {
+              focusPart(parsed.partKey, parsed.reply);
+              return;
+            }
+            document.getElementById('aiSpeech').textContent = parsed.reply || raw;
+            speakOut(parsed.reply || raw);
+            return;
+          }
+        } catch {
+          document.getElementById('statusTag').textContent = '⚠️ 真模型请求失败，已自动降级本地极速路由';
+        }
+      }
+
+      let bestKey = null, bestScore = 0;
+      for (const [k, part] of partEntries) {
+        let score = 0;
+        for (const kw of part.keywords) {
+          if (q.includes(kw)) score += 2;
+        }
+        if (score > bestScore) { bestScore = score; bestKey = k; }
+      }
+
+      if (bestKey) {
+        focusPart(bestKey);
+      } else {
+        const rejectMsg = `关于“${q}”，当前展品的官方盖章白名单资料暂未收录，为保证严谨绝不瞎编。您可以点上方卡片探索它的核心结构！`;
+        document.getElementById('aiSpeech').textContent = rejectMsg;
+        speakOut(rejectMsg);
+      }
+    }
+
+    // ==================== 6. 事件绑定、本地任意 GLB 一键导入与 60FPS 主渲染循环 ====================
+    document.getElementById('btnEngine').onclick = () => loadScene('engine');
+    document.getElementById('btnCar').onclick = () => loadScene('car');
+    document.getElementById('btnChair').onclick = () => loadScene('chair');
+    document.getElementById('glbUpload').onchange = (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      SCENES.custom = {
+        theme: 'theme-heritage',
+        glb: url,
+        title: `自定义展品：${file.name}`,
+        sub: "零代码热导入 GLB 资产 · 自动归一化上展台并自动计算全构件三维爆炸拆解",
+        welcome: `已零代码导入您的本地 3D 模型【${file.name}】！点击「爆炸拆解/合拢」或鼠标点击任意构件即可交互。`,
+        defaultCam: [5.0, 3.4, 5.4],
+        defaultTarget: [0, 1.4, 0],
+        explodeScale: 1.2,
+        icebreakers: ["把整件展品爆炸拆解开", "合拢复位"],
+        parts: {
+          explode_all: {
+            id: "custom_exploded_all",
+            name: `${file.name} 全构件爆炸视图`,
+            keywords: ["拆解", "爆炸", "拆开", "内部", "全部"],
+            camPos: [5.8, 3.8, 6.2], target: [0, 1.5, 0], explode: 1.0,
+            specs: "自动解析全部独立子 Mesh 并沿中心向量三维展开",
+            source: "📄 本地导入 3D 资产",
+            speech: "已自动解析该模型的全部独立子构件并完成三维爆炸拆解，您可以自由旋转或点击任意局部构件。"
+          }
+        }
+      };
+      delete glbCache.custom;
+      loadScene('custom');
+    };
+    document.getElementById('btnReset').onclick = resetAll;
+    document.getElementById('btnExplodeToggle').onclick = () => {
+      const willExplode = targetExplode <= 0.5;
+      targetExplode = willExplode ? 1.0 : 0;
+      const cfg = SCENES[currentSceneKey];
+      if (willExplode) {
+        const expCam = cfg.explodeCam || cfg.defaultCam.map(v => v * 1.28);
+        const expTgt = cfg.explodeTarget || cfg.defaultTarget;
+        flyCamera(expCam, expTgt);
+      } else {
+        flyCamera(cfg.defaultCam, cfg.defaultTarget);
+      }
+    };
+
+    const askInput = document.getElementById('askInput');
+    document.getElementById('sendBtn').onclick = () => { handleUserQuery(askInput.value); askInput.value = ''; };
+    askInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { handleUserQuery(askInput.value); askInput.value = ''; }
+    });
+
+    const apiModal = document.getElementById('apiModal');
+    document.getElementById('btnApi').onclick = () => apiModal.classList.add('open');
+    document.getElementById('apiClose').onclick = () => apiModal.classList.remove('open');
+    document.getElementById('apiClear').onclick = () => {
+      apiConfig = { base: '', model: '', key: '' };
+      document.getElementById('apiKey').value = '';
+      document.getElementById('llmModeTag').textContent = '引擎：本地极速路由 (可配 DeepSeek API)';
+      apiModal.classList.remove('open');
+    };
+    document.getElementById('apiSave').onclick = () => {
+      apiConfig.base = document.getElementById('apiBase').value.trim();
+      apiConfig.model = document.getElementById('apiModel').value.trim();
+      apiConfig.key = document.getElementById('apiKey').value.trim();
+      document.getElementById('llmModeTag').textContent = apiConfig.key
+        ? `引擎：真实大模型 (${apiConfig.model})`
+        : '引擎：本地极速路由 (可配 DeepSeek API)';
+      apiModal.classList.remove('open');
+    };
+
+    // 关键构图修复：通过 setViewOffset 将相机视野中心整体上移 110px，
+    // 让 1/2/3 三个展品全部稳稳浮在画面中上部，彻底避开底部指令栏不遮挡！
+    function updateCameraViewport() {
+      const w = wrap.clientWidth;
+      const h = wrap.clientHeight;
+      camera.aspect = w / h;
+      const yShiftPx = Math.round(h * 0.055);
+      camera.setViewOffset(w, h, 0, yShiftPx, w, h);
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    window.addEventListener('resize', updateCameraViewport);
+    updateCameraViewport();
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      curExplode += (targetExplode - curExplode) * 0.085;
+      const hiColor = currentSceneKey === 'engine' ? new THREE.Color(0x0284c7) : new THREE.Color(0xb45309);
+
+      for (const rec of meshRecords) {
+        rec.mesh.position.copy(rec.origPos).addScaledVector(rec.explodeLocalOffset, curExplode);
+
+        let isHi = false;
+        if (highlightFilter) {
+          if (highlightFilter.exactMesh) isHi = (rec.mesh === highlightFilter.exactMesh);
+          else if (highlightFilter.nodeMatch) isHi = highlightFilter.nodeMatch.includes(rec.nodeName);
+          else if (highlightFilter.zone) isHi = (rec.zone === highlightFilter.zone);
+        }
+
+        for (let i = 0; i < rec.mats.length; i++) {
+          const mat = rec.mats[i];
+          if (mat && mat.emissive) {
+            mat.emissive.lerp(isHi ? hiColor : rec.origEmissives[i], 0.12);
+          }
+        }
+      }
+
+      if (camAnim) {
+        camAnim.t = Math.min(1, camAnim.t + 0.045);
+        const ease = 1 - Math.pow(1 - camAnim.t, 3);
+        camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, ease);
+        controls.target.lerpVectors(camAnim.startTarget, camAnim.endTarget, ease);
+        if (camAnim.t >= 1) camAnim = null;
+      } else if (!highlightFilter && activeRoot) {
+        activeRoot.rotation.y += 0.0022;
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    loadScene('engine');
+    animate();
+  </script>
+</body>
+</html>
